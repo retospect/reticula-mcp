@@ -36,6 +36,8 @@ classifiers = [
 ]
 dependencies = [
     "mcp>=1.30,<2",
+    # The dispatcher behind the five tools: paths, plugins, help, the search.
+    "mcp-dispatch[mcp]>=0.1.0.dev0,<0.2",
     "psycopg[binary,pool]>=3.3.6",
     "pgvector>=0.4",
     "cryptography>=46.0.7",
@@ -54,7 +56,7 @@ fastembed = ["fastembed>=0.4"]
 reticula-mcp = "reticula_mcp.cli:main"
 
 # Plugins: the name is the package, the first part of a path such as
-# reticula/put; the value is the plugin class (dispatch/).
+# reticula/put; the value is the plugin class (mcp-dispatch).
 [project.entry-points."reticula.plugins"]
 reticula = "reticula_mcp.plugins.reticula:Reticula"
 
@@ -66,6 +68,17 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
 ]
+
+# What `uv run mcp-dispatch check | update | help <path>` looks at.
+[tool.mcp-dispatch]
+host = "reticula_mcp.host:dispatch"
+contract = "tests/contract/actions.json"
+
+# mcp-dispatch is not on PyPI yet: until 0.1.0 is published it is taken from
+# the checkout beside this one. Remove this table then, and pin the release in
+# deploy/requirements.txt (docs/open-0.6.0.md).
+[tool.uv.sources]
+mcp-dispatch = { path = "../mcp-dispatch", editable = true }
 
 [project.urls]
 Homepage = "https://github.com/retospect/reticula-mcp"
@@ -109,9 +122,8 @@ ignore = [
 "tests/**" = ["B007", "D417", "E402", "F841", "RUF012", "RUF015", "RUF059", "S113"]
 "src/**" = ["RUF059"]
 # Published actions document the arguments an assistant sends, not the call
-# context the dispatcher adds; tests/test_dispatch_docs.py checks them instead.
+# context the dispatcher adds; `mcp-dispatch check` looks at them instead.
 "src/reticula_mcp/plugins/**" = ["RUF059", "D417"]
-"src/reticula_mcp/dispatch/skills.py" = ["RUF059", "D417"]
 
 [tool.ruff.format]
 exclude = ["*.md"]

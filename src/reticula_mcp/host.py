@@ -1,10 +1,12 @@
-"""Reticula as the host of the dispatcher (``dispatch/``): its tools, what a
-client reads first, what an action is told about a call, and the registry.
+"""Reticula as a host of the dispatcher (the library ``mcp-dispatch``): its
+tools, what a client reads first, what an action is told about a call, and
+the registry.
 
 The tools are the standard four, ``get``, ``create``, ``destroy`` and
 ``share``, and the dispatcher's own ``search``. Plugins are found under the
 entry point group ``reticula.plugins``; the shipped one is
-``plugins/reticula``.
+``plugins/reticula``. ``uv run mcp-dispatch check`` looks at :func:`dispatch`
+(``[tool.mcp-dispatch]`` in ``pyproject.toml``).
 
 The texts here are read by an assistant before it acts. A change to them is
 trialled before it is merged (``AGENTS.md``, ``docs/trials.md``); the texts
@@ -18,21 +20,20 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
-
-from reticula_mcp import dispatch
-from reticula_mcp.accounts import Account
-from reticula_mcp.db.pool import Conn
-from reticula_mcp.dispatch import (
+from mcp_dispatch import (
     CREATE,
     DESTROY,
     GET,
     SHARE,
     Bound,
+    Dispatch,
     DispatchError,
     Registry,
-    mcp_tools,
     standard_tools,
 )
+
+from reticula_mcp.accounts import Account
+from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import ReticulaError
 
 #: the entry point group a Reticula plugin is listed under
@@ -124,10 +125,19 @@ SEARCH_DESCRIPTION = (
 TOOLS = standard_tools(DESCRIPTIONS)
 
 
+def dispatch() -> Dispatch:
+    """Reticula's tools, every plugin installed under ``reticula.plugins``
+    and what a client is told when it connects. A plugin that cannot be
+    loaded stops the start."""
+    found = Dispatch(TOOLS, search=SEARCH_DESCRIPTION, group=GROUP)
+    found.find_plugins()
+    found.add_initial_message(INSTRUCTIONS)
+    return found
+
+
 def build_registry() -> Registry:
-    """The tools and every plugin installed under ``reticula.plugins``. A
-    plugin that cannot be loaded stops the start."""
-    return dispatch.build_registry(TOOLS, search=SEARCH_DESCRIPTION, group=GROUP)
+    """The registry of :func:`dispatch`: the tools and the installed plugins."""
+    return dispatch().registry
 
 
 def register(mcp: FastMCP, run: Callable[..., Awaitable[str]]) -> Registry:
@@ -135,7 +145,7 @@ def register(mcp: FastMCP, run: Callable[..., Awaitable[str]]) -> Registry:
     ``run(ctx, handler, write=..., **params)`` with ``handler(conn, viewer,
     **params) -> str``, and gives each call its transaction, its place in the
     limits and its line in the activity log."""
-    registry = build_registry()
+    host = dispatch()
 
     async def run_bound(ctx: Any, bound: Bound) -> str:
         def handler(conn: Conn, viewer: Account, **params: Any) -> str:
@@ -148,5 +158,5 @@ def register(mcp: FastMCP, run: Callable[..., Awaitable[str]]) -> Registry:
         handler.__name__ = bound.action.path
         return await run(ctx, handler, write=bound.tool.writes, **bound.params)
 
-    mcp_tools.register(mcp, registry, run_bound, example_path=EXAMPLE_PATH)
-    return registry
+    host.mount(mcp, run_bound, example_path=EXAMPLE_PATH)
+    return host.registry

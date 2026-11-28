@@ -2,15 +2,15 @@
 
 Each action is a thin wrapper over a handler of the graph, search or content
 lane, looked up when it is called. The docstrings are what an assistant reads
-(``reticula/<action>?``); see ``agent_instructions/write-a-published-method.md``.
+(``reticula/<action>?``); see ``uv run mcp-dispatch guide`` and
+``agent_instructions/write-a-published-method.md``.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from reticula_mcp.content import handlers as content_handlers
-from reticula_mcp.dispatch import (
+from mcp_dispatch import (
     CREATE,
     DESTROY,
     GET,
@@ -19,6 +19,8 @@ from reticula_mcp.dispatch import (
     action,
     searches,
 )
+
+from reticula_mcp.content import handlers as content_handlers
 from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.host import Call
 from reticula_mcp.search import handlers as search_handlers

@@ -3,8 +3,9 @@ ends with that hub and the call that completes a move: withdraw it there."""
 
 from __future__ import annotations
 
+from mcp_dispatch.skills import example_calls
+
 from reticula_mcp.calls import call as named
-from reticula_mcp.dispatch.skills import example_calls
 from reticula_mcp.graph import api, handlers
 from tests.graph_support import mk_hub, mk_note, share
 

@@ -793,6 +793,35 @@ wheels = [
 ]
 
 [[package]]
+name = "mcp-dispatch"
+version = "0.1.0.dev0"
+source = { editable = "../mcp-dispatch" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+mcp = [
+    { name = "mcp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.30,<2" },
+    { name = "pydantic", specifier = ">=2.7" },
+]
+provides-extras = ["mcp"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mcp", specifier = ">=1.30,<2" },
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-timeout", specifier = ">=2.3" },
+    { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
 name = "mmh3"
 version = "5.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1677,6 +1706,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "cryptography" },
     { name = "mcp" },
+    { name = "mcp-dispatch", extra = ["mcp"] },
     { name = "numpy" },
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary", "pool"] },
@@ -1703,6 +1733,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=46.0.7" },
     { name = "fastembed", marker = "extra == 'fastembed'", specifier = ">=0.4" },
     { name = "mcp", specifier = ">=1.30,<2" },
+    { name = "mcp-dispatch", extras = ["mcp"], editable = "../mcp-dispatch" },
     { name = "numpy", specifier = ">=2" },
     { name = "pgvector", specifier = ">=0.4" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.6" },

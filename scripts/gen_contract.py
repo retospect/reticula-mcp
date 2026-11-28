@@ -11,8 +11,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from mcp_dispatch import mcp_tools
+
 from reticula_mcp import host
-from reticula_mcp.dispatch import mcp_tools
 
 HERE = Path(__file__).resolve().parent.parent / "tests" / "contract"
 

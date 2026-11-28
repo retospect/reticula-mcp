@@ -1,7 +1,8 @@
 """What an assistant reads about the installed actions is checked, not reviewed:
-every published action is documented in full, every example call (in a
-docstring, a shipped instruction or a reply) is a call the dispatcher would
-accept today, and the paths with their arguments are pinned."""
+every published action is documented in full (the check of mcp-dispatch),
+every example call (in a docstring, a shipped instruction or a reply) is a
+call the dispatcher would accept today, and the paths with their arguments
+are pinned."""
 
 from __future__ import annotations
 
@@ -12,12 +13,12 @@ import re
 from pathlib import Path
 
 import pytest
+from mcp_dispatch import Action, Bound, Help, check
+from mcp_dispatch.skills import example_calls
 
 import reticula_mcp
-from reticula_mcp import calls, host
+from reticula_mcp import calls, host, server
 from reticula_mcp.content import handlers as content_handlers
-from reticula_mcp.dispatch import Action, Bound, Help
-from reticula_mcp.dispatch.skills import example_calls
 from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.search import handlers as search_handlers
 
@@ -30,7 +31,6 @@ CONTRACT = Path(__file__).parent / "contract"
 SRC = Path(reticula_mcp.__file__).parent
 INSTRUCTIONS = sorted((SRC / "content" / "instructions").glob("*.md"))
 
-MAX_DOC = 2000  # characters of one action's docstring
 # names of the code's insides have no place in what an assistant reads
 INTERNALS = re.compile(r"\.py\b|reticula_mcp|handlers?\b|\bconn\b|\bSQL\b|\btable\b")
 # a call as the nine tools of 0.5.0 took it: put(hub=...), search(query="...")
@@ -67,37 +67,32 @@ def test_every_package_says_what_it_is():
         assert package.doc.summary, package.name
 
 
+def test_everything_an_assistant_reads_passes_the_check_of_the_library():
+    # `uv run mcp-dispatch check` in CI terms: every action documented in
+    # full, every example a call its action accepts, the paths as pinned.
+    # The skill files are read as the check reads them.
+    assert check.plugins(REGISTRY), "the shipped plugin was not found"
+    assert check.problems(host.dispatch(), contract=CONTRACT / "actions.json") == []
+
+
+def test_the_host_tells_a_client_what_the_server_tells_it():
+    assert host.dispatch().initial_message == host.INSTRUCTIONS == server.INSTRUCTIONS
+
+
 @pytest.mark.parametrize("action", ACTIONS, ids=ids)
-def test_an_action_is_documented_in_full(action):
-    doc = action.doc
-    assert doc.summary, "the first line says what the action does"
-    assert len(doc.summary) <= 100
-    assert [p.name for p in action.params] == list(doc.args), (
-        "Args has one entry per argument, in the order of the signature"
-    )
-    for p in action.params:
-        assert p.text, f"{p.name} needs a description"
-        # a fixed set of values is listed by the help itself and a yes/no
-        # argument names its values; any other shows an example
-        fixed = "one of" in p.type_text() or "true" in p.text
-        assert fixed or "e.g." in p.text, f"{p.name} needs an example"
-    assert doc.returns, "Returns says what comes back"
+def test_a_docstring_names_nothing_of_the_codes_insides(action):
     text = inspect.getdoc(action.fn) or ""
-    assert len(text) <= MAX_DOC
     assert not INTERNALS.search(text), INTERNALS.search(text)
 
 
 @pytest.mark.parametrize("action", ACTIONS, ids=ids)
-def test_the_example_of_an_action_is_a_call_it_accepts(action):
-    found = list(example_calls(action.doc.example))
-    assert len(found) == 1, "one example call, as <tool> {json}"
-    tool, arguments = found[0]
+def test_the_example_of_an_action_goes_through_its_tool_with_its_path_first(action):
+    ((tool, arguments),) = example_calls(action.doc.example)
     assert tool == action.tool
     if action.search:
         assert tool == "search" and "path" not in arguments, "a search has no path"
     else:
-        assert arguments["path"] == action.path
-        assert next(iter(arguments)) == "path", "the path is written first"
+        assert next(iter(arguments)) == "path" and arguments["path"] == action.path
     assert isinstance(REGISTRY.resolve(tool, arguments), Bound)
 
 

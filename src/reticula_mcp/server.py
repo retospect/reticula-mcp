@@ -1,7 +1,7 @@
 """The MCP server: tool registration, auth wiring, error rendering.
 
 The tools are five, ``get``, ``create``, ``destroy``, ``share`` and
-``search``, over one dispatcher (``dispatch/``, hosted through ``host.py``): a
+``search``, over one dispatcher (``mcp-dispatch``, hosted through ``host.py``): a
 call names a path, ``<package>/<action>``, and the action's arguments; a
 search names none. The actions are published by plugins; the shipped
 plugin (``plugins/reticula``) wraps the lane packages' plain sync handlers
@@ -306,7 +306,7 @@ def create_mcp(settings: Settings, db: Database) -> tuple[FastMCP, AuthWiring]:
         )
 
     # The tools: get, create, destroy and share, one per risk level, and the
-    # search, over one dispatcher (dispatch/). What they can be asked is what
+    # search, over one dispatcher (mcp-dispatch). What they can be asked is what
     # the installed plugins publish; the shipped one is plugins/reticula. A
     # plugin that cannot be loaded stops the start here.
     host.register(mcp, run)

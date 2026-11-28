@@ -13,12 +13,12 @@ import httpx
 import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp_dispatch import Bound, DispatchError, Help
+from mcp_dispatch.skills import example_calls
 
 from reticula_mcp import accounts, host
 from reticula_mcp.content import handlers as content_handlers
 from reticula_mcp.db import connect
-from reticula_mcp.dispatch import Bound, DispatchError, Help
-from reticula_mcp.dispatch.skills import example_calls
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.search import handlers as search_handlers

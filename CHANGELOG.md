@@ -8,6 +8,7 @@
 - A list of calls or a list argument sent as JSON text is read with the usual slips repaired (single quotes, unquoted keys, `=` for `:`, a trailing comma, brackets missing at the end), and the answer names what was repaired.
 - Every reply, hint and shipped instruction names a follow-up call as it is sent, the tool and its JSON. The instruction notes are written again on `migrate`.
 - Plugins: a Python package listed under the entry point group `reticula.plugins` adds actions under its own name. Only methods tagged `@action` are exposed, each with the name of the tool it goes through; a plugin that cannot be loaded, or that names a tool the server does not have, stops the server from starting; one tagged `@searches` is the package's part of the search; markdown files in `skills/` beside the plugin are its how-tos, read through `skill/list` and `skill/get`.
+- The dispatcher behind the tools is a library of its own, `mcp-dispatch` (MIT), which other servers can build on; Reticula depends on it. `uv run mcp-dispatch check` reports everything that is wrong with what an assistant reads about the actions, and `uv run mcp-dispatch guide` is what an assistant reads before it writes a plugin.
 - The activity log names a call by its path (`reticula/put`, `search`). Rows written before keep the old tool names.
 - `scripts/smoke` and `scripts/oauth-client-check` speak the five tools; the cleanup of `scripts/smoke` now confirms its delete.
 - Not done: the texts an assistant reads were all rewritten for this and have not been through the trials of `docs/trials.md`.

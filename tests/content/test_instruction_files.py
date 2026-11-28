@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from mcp_dispatch import Bound
+from mcp_dispatch.skills import example_calls
+
 from reticula_mcp import host
 from reticula_mcp.content import bootstrap
-from reticula_mcp.dispatch import Bound
-from reticula_mcp.dispatch.skills import example_calls
 
 INSTRUCTIONS_DIR = (
     Path(__file__).parents[2] / "src" / "reticula_mcp" / "content" / "instructions"
