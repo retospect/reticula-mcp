@@ -18,6 +18,7 @@ from reticula_mcp.graph import api
 from reticula_mcp.graph import handlers as graph
 from tests.auth_support import PASSWORD, Assistant, run_mcp, start_live
 from tests.graph_support import mk_hub, mk_note, share
+from tests.helpers import as_call
 from tests.test_account_web import COOKIE, Browser, _value, db
 
 
@@ -133,7 +134,7 @@ def test_the_write_path_takes_the_account_lock(
     monkeypatch.setattr(accounts, "lock_for_write", spy)
 
     async def work(session: Any, init: Any) -> str:
-        r = await session.call_tool("put", {"text": "a note", "title": "T"})
+        r = await session.call_tool(*as_call("put", {"text": "a note", "title": "T"}))
         return r.content[0].text
 
     with start_live(fresh_db_url) as live:

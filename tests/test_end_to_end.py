@@ -17,13 +17,14 @@ from reticula_mcp.content import bootstrap
 from reticula_mcp.db import connect
 from tests.auth_support import Assistant, Live, run_mcp, start_live
 from tests.graph_support import confirm_ref
+from tests.helpers import as_call
 
 ADDRESS = re.compile(r"ret:p[a-z2-7]{26}/[0-9a-f-]{36}")
 
 
 def call(live: Live, token: str, tool: str, **args: Any) -> str:
     async def work(session: Any, _init: Any) -> str:
-        result = await session.call_tool(tool, args)
+        result = await session.call_tool(*as_call(tool, args))
         return "\n".join(c.text for c in result.content if hasattr(c, "text"))
 
     out: str = run_mcp(live, token, work)

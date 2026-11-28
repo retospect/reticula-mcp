@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 import socket
 import threading
@@ -26,18 +25,9 @@ from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.search import handlers as search_handlers
 from reticula_mcp.server import INSTRUCTIONS, build_app
 from tests.conftest import PASSWORD
+from tests.helpers import as_call
 
 CONTRACT = json.loads((Path(__file__).parent / "contract" / "tools.json").read_text())
-OWNER = {
-    "start": "content", "profile": "content", "search": "search", "get": "search",
-    "put": "graph", "edit": "graph", "link": "graph", "delete": "graph", "share": "graph",
-}  # fmt: skip
-HANDLERS = {
-    "start": content_handlers.start, "profile": content_handlers.profile,
-    "search": search_handlers.search, "get": search_handlers.get,
-    "put": graph_handlers.put, "edit": graph_handlers.edit, "link": graph_handlers.link,
-    "delete": graph_handlers.delete, "share": graph_handlers.share,
-}  # fmt: skip
 
 
 class Live:
@@ -89,25 +79,35 @@ def run_mcp(live: Live, token: str, work):
 
 
 def normalise(schema: dict[str, Any]) -> dict[str, Any]:
-    """Names, types, defaults, required: what a client depends on (not prose)."""
-    props = {}
-    for name, p in schema.get("properties", {}).items():
-        props[name] = {k: v for k, v in p.items() if k not in ("description", "title")}
-    return {"properties": props, "required": sorted(schema.get("required", []))}
+    """Names and types: what a client depends on (not prose)."""
+    props = {
+        name: {k: v for k, v in p.items() if k != "description"}
+        for name, p in schema.get("properties", {}).items()
+    }
+    return {**schema, "properties": props}
 
 
 def test_tool_contract_is_frozen(live):
+    # The four tools, their schema without the prose, and their annotations.
+    # The paths behind them are pinned in tests/contract/actions.json
+    # (tests/test_dispatch_docs.py). A deliberate change:
+    # uv run python scripts/gen_contract.py
     _, token = live.make_token()
 
     async def work(session, init):
-        assert init.instructions and "start" in init.instructions
+        assert init.instructions and "reticula/start" in init.instructions
         assert init.serverInfo.name == "reticula"
         return (await session.list_tools()).tools
 
     tools = run_mcp(live, token, work)
-    assert sorted(t.name for t in tools) == sorted(CONTRACT) == sorted(OWNER)
+    assert [t.name for t in tools] == list(CONTRACT)
     for t in tools:
-        assert normalise(t.inputSchema) == CONTRACT[t.name], t.name
+        assert normalise(t.inputSchema) == CONTRACT[t.name]["schema"], t.name
+        assert (
+            t.annotations.model_dump(exclude_none=True)
+            == (CONTRACT[t.name]["annotations"])
+        ), t.name
+        assert t.outputSchema is None, t.name
         assert t.description and len(t.description) > 40, t.name
         for pname, p in t.inputSchema.get("properties", {}).items():
             assert p.get("description"), f"{t.name}.{pname} needs a description"
@@ -133,22 +133,6 @@ def test_the_sentence_on_ids_is_the_last_of_the_instructions(live):
         " when two titles are the same."
     )
     assert instructions.count("Ids and addresses") == 1
-
-
-def test_handler_signatures_match_the_tools():
-    for name, handler in HANDLERS.items():
-        params = list(inspect.signature(handler).parameters.values())
-        assert [p.name for p in params[:2]] == ["conn", "viewer"], name
-        rest = params[2:]
-        assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in rest), name
-        schema = CONTRACT[name]
-        assert [p.name for p in rest] == list(schema["properties"]), name
-        for p in rest:
-            declared = schema["properties"][p.name]
-            if "default" in declared:
-                assert p.default == declared["default"], f"{name}.{p.name}"
-            else:
-                assert p.default is inspect.Parameter.empty, f"{name}.{p.name}"
 
 
 def test_unauthenticated_and_bad_tokens_are_refused(live):
@@ -200,7 +184,7 @@ def test_handler_sees_the_right_viewer_and_errors_render(live, monkeypatch):
 
     async def work(session, init):
         return [
-            (await session.call_tool(n, args)).content[0].text
+            (await session.call_tool(*as_call(n, args))).content[0].text
             for n, args in (
                 ("start", {}),
                 ("search", {"query": "q"}),

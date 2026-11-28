@@ -233,7 +233,7 @@ CALLS_SVG = _svg(
         _call(
             0,
             "start",
-            "start()",
+            "reticula/start",
             ["What Reticula is for,", "the person's hubs,", "and what is new."],
         ),
         _call(

@@ -18,6 +18,7 @@ import pytest
 
 from reticula_mcp import accounts
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.content import handlers as content
 from reticula_mcp.content import hooks as content_hooks
 from reticula_mcp.content.handlers import short_id, start
@@ -27,7 +28,7 @@ from reticula_mcp.search.handlers import search
 from tests.graph_support import delete_now, mk_hub, mk_note, share
 from tests.test_recent_support import Clock, by_others, shown_and_total
 
-LIST = ' List them with search(query="", since="7d").'
+LIST = f" List them with {call('search', q='', since='7d')}."
 COUNTS = "New from other people in the last 7 days: "
 SHARED = "Newly shared with you in "
 
@@ -88,7 +89,7 @@ def test_nothing_new_adds_no_line(
     mk_note(conn, ana, "my own note in Kestrel", hub=kestrel)
     out = start(conn, ana)
     assert block(out) == []
-    assert "since=" not in out
+    assert '"since"' not in out
 
 
 def test_counts_by_hub_with_the_exact_text_and_place(

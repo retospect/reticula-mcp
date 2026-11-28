@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from reticula_mcp.calls import call
 from reticula_mcp.content import handlers as content
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import api, materialize
@@ -77,8 +78,8 @@ def test_a_share_to_a_stranger_waits_and_shows_nothing(conn, pair):
     (line,) = offer_lines(conn, ben)
     ref = short(hub)
     assert "@ada" in line and f"id {ref}" in line and "Secret garden" not in line
-    assert f'share(hub="{ref}", person="@ben", mode="read")' in line
-    assert f'share(hub="{ref}:block", person="@ben", mode="none")' in line
+    assert call("share", hub=ref, person="@ben", mode="read") in line
+    assert call("share", hub=f"{ref}:block", person="@ben", mode="none") in line
     listing = graph.share(conn, ada, hub=hub)
     assert "@ben read, waiting" in listing
 

@@ -1,0 +1,438 @@
+{
+ "reticula/access": {
+  "tool": "get",
+  "kinds": [
+   "hub"
+  ],
+  "arguments": {
+   "hub": {
+    "schema": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "reticula/delete": {
+  "tool": "destroy",
+  "kinds": [],
+  "arguments": {
+   "ref": {
+    "schema": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "reticula/edit": {
+  "tool": "create",
+  "kinds": [],
+  "arguments": {
+   "ref": {
+    "schema": {
+     "type": "string"
+    }
+   },
+   "text": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "title": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "tags": {
+    "schema": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "private": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "preset": {
+    "schema": {
+     "anyOf": [
+      {
+       "enum": [
+        "group",
+        "moderated",
+        "personal"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   }
+  }
+ },
+ "reticula/get": {
+  "tool": "get",
+  "kinds": [],
+  "arguments": {
+   "ref": {
+    "schema": {
+     "type": "string"
+    }
+   },
+   "history": {
+    "schema": {
+     "type": "boolean"
+    },
+    "default": false
+   },
+   "hops": {
+    "schema": {
+     "type": "integer"
+    },
+    "default": 1
+   }
+  }
+ },
+ "reticula/link": {
+  "tool": "create",
+  "kinds": [],
+  "arguments": {
+   "ref": {
+    "schema": {
+     "type": "string"
+    }
+   },
+   "to": {
+    "schema": {
+     "type": "string"
+    }
+   },
+   "rel": {
+    "schema": {
+     "type": "string"
+    },
+    "default": "part-of"
+   },
+   "remove": {
+    "schema": {
+     "type": "boolean"
+    },
+    "default": false
+   }
+  }
+ },
+ "reticula/profile": {
+  "tool": "get",
+  "kinds": [],
+  "arguments": {}
+ },
+ "reticula/put": {
+  "tool": "create",
+  "kinds": [],
+  "arguments": {
+   "text": {
+    "schema": {
+     "type": "string"
+    },
+    "default": ""
+   },
+   "t": {
+    "schema": {
+     "type": "string"
+    },
+    "default": "note"
+   },
+   "hub": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "title": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "tags": {
+    "schema": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "private": {
+    "schema": {
+     "type": "boolean"
+    },
+    "default": false
+   },
+   "supersedes": {
+    "schema": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "ext_id": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "anchor": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "preset": {
+    "schema": {
+     "anyOf": [
+      {
+       "enum": [
+        "group",
+        "moderated",
+        "personal"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "model": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   }
+  }
+ },
+ "reticula/rename": {
+  "tool": "create",
+  "kinds": [],
+  "arguments": {
+   "handle": {
+    "schema": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "reticula/share": {
+  "tool": "share",
+  "kinds": [
+   "hub"
+  ],
+  "arguments": {
+   "hub": {
+    "schema": {
+     "type": "string"
+    }
+   },
+   "person": {
+    "schema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "default": null
+   },
+   "mode": {
+    "schema": {
+     "enum": [
+      "add",
+      "read",
+      "none"
+     ],
+     "type": "string"
+    },
+    "default": "add"
+   }
+  }
+ },
+ "reticula/start": {
+  "tool": "get",
+  "kinds": [],
+  "arguments": {}
+ },
+ "skill/get": {
+  "tool": "get",
+  "kinds": [],
+  "arguments": {
+   "name": {
+    "schema": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "skill/list": {
+  "tool": "get",
+  "kinds": [],
+  "arguments": {}
+ },
+ "search": {
+  "reticula": {
+   "tool": "get",
+   "kinds": [],
+   "arguments": {
+    "q": {
+     "schema": {
+      "type": "string"
+     }
+    },
+    "hub": {
+     "schema": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default": null
+    },
+    "t": {
+     "schema": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default": null
+    },
+    "limit": {
+     "schema": {
+      "type": "integer"
+     },
+     "default": 10
+    },
+    "include_superseded": {
+     "schema": {
+      "type": "boolean"
+     },
+     "default": false
+    },
+    "since": {
+     "schema": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default": null
+    }
+   }
+  }
+ }
+}

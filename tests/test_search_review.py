@@ -14,6 +14,7 @@ import time
 import pytest
 
 from reticula_mcp import permissions
+from reticula_mcp.calls import call
 from reticula_mcp.errors import BAD_INPUT, CONFLICT, NOT_FOUND, ReticulaError
 from reticula_mcp.graph import api as graph_api
 from reticula_mcp.graph import handlers as graph
@@ -77,7 +78,7 @@ def test_depth_is_capped_at_two_and_the_answer_says_so(conn, make_account):
     for asked in (3, 4, 1_000_000):
         out = handlers.get(conn, z, ref=top, depth=asked)
         said = [ln for ln in out.splitlines() if "more than one call reads" in ln]
-        assert len(said) == 1 and f"depth {asked} " in said[0] and "depth 2" in said[0]
+        assert len(said) == 1 and f"hops {asked} " in said[0] and "hops 2" in said[0]
         assert [ln for ln in out.splitlines() if ln not in said] == two.splitlines()
 
 
@@ -274,7 +275,7 @@ def test_a_superseded_private_draft_and_a_link_to_it_show_nothing(conn, make_acc
         assert draft not in seen and ref(draft) not in seen
         # the one "supersedes" allowed is the hint to replace the note read
         # itself: put(..., supersedes=<this note>, hub=...)
-        hint = f"supersedes={ref(address)!r}"
+        hint = f'"supersedes": ["{ref(address)}"]'
         assert "(opaque)" not in seen and "supersedes" not in seen.replace(hint, "")
         assert "see-also" not in seen and "more links" not in seen
     # the author reads all of it
@@ -439,7 +440,7 @@ def test_a_correction_in_a_common_hub_hides_the_original_until_it_is_disputed(
     )
     line = f'superseded by: {ref(fix)} note "Fix" by @ben'
     hint = (
-        f"next: link(ref={ref(original)!r}, to={ref(fix)!r}, rel='disputes')"
+        f"next: {call('link', ref=ref(original), to=ref(fix), rel='disputes')}"
         " keeps yours shown"
     )
 
@@ -458,7 +459,7 @@ def test_a_correction_in_a_common_hub_hides_the_original_until_it_is_disputed(
     # search leads ann to the correction, not to her own note: the same step is
     # offered there, to her only
     there = (
-        f"next: link(ref={ref(original)!r}, to={ref(fix)!r}, rel='disputes')"
+        f"next: {call('link', ref=ref(original), to=ref(fix), rel='disputes')}"
         " shows your note again beside this one, if you do not accept the correction"
     )
     found = handlers.search(conn, a, query="meeting")

@@ -78,6 +78,7 @@ from typing import Any
 from reticula_mcp import format as fmt
 from reticula_mcp import records
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import BAD_INPUT, ReticulaError
 from reticula_mcp.permissions import (
@@ -1086,7 +1087,7 @@ def answer(
     if not shown and not gone:
         ways = ["an earlier since"]
         if kind or hub:
-            ways.append("drop kind or hub")
+            ways.append("drop `t` or `hub`")
         return f"new {scope}: nothing that you can read.\nnext: " + ", or ".join(ways)
     # the page: the newest of both, newest first
     page = sorted(
@@ -1135,9 +1136,8 @@ def answer(
         if limit < handlers.MAX_LIMIT:
             ways.insert(0, f"raise limit (at most {handlers.MAX_LIMIT})")
         if hub is None:
-            ways.append(
-                f"list one hub with search(query='', since='{given}', hub=<hub>)"
-            )
+            one = call("search", q="", since=given, hub="<hub>")
+            ways.append(f"list one hub with {one}")
         lines.append(f"... {total - len(page)} more: " + ", or ".join(ways))
     lines.append(handlers.NEXT_GET)
     return "\n".join(lines)

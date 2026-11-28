@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from reticula_mcp import accounts, keystore, records
+from reticula_mcp.calls import call
 from reticula_mcp.content import bootstrap
 from reticula_mcp.content.handlers import profile, short_id, start
 from tests.content.fake_graph import FakeGraph, ensure_shared_visibility
@@ -24,7 +25,7 @@ def test_start_gives_a_fresh_account_the_starter_instruction_and_an_empty_graph_
     # nothing saved yet: say so and say what to do first
     assert "Your hubs: none yet." in out
     assert "Nothing is saved on this account yet" in out
-    assert "put(text=..., title=...)" in out
+    assert call("put", text="...", title="...") in out
     assert len(lines) <= 60
     assert out.splitlines()[-1].startswith("next:")
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from reticula_mcp.calls import call
 from reticula_mcp.graph import handlers as graph
 from reticula_mcp.search import handlers
 from tests.graph_support import mk_hub, mk_note, share
@@ -42,12 +43,17 @@ def test_somebody_elses_note_in_a_hub_is_offered_a_replacement_there(
     note = mk_note(conn, ben, "The freezer is defrosted on Mondays.", hub=hub)
     got = handlers.get(conn, ada, ref=note)
     hint = (
-        f"next: put(text=<the correction>, supersedes={ref(note)!r},"
-        f" hub={ref(hub)!r}) replaces it in the same hub"
+        "next: "
+        + call("put", text="<the correction>", supersedes=[ref(note)], hub=ref(hub))
+        + " replaces it in the same hub"
     )
     assert hint in got
     lines = got.splitlines()
-    link = next(i for i, ln in enumerate(lines) if ln.startswith("next: link("))
+    link = next(
+        i
+        for i, ln in enumerate(lines)
+        if ln.startswith('next: create {"path": "reticula/link"')
+    )
     assert lines.index(hint) == link - 1
     # its author edits it instead
     assert "supersedes=" not in handlers.get(conn, ben, ref=note)
@@ -65,7 +71,7 @@ def test_no_replacement_is_offered_without_a_hub_the_reader_may_read(
     share(conn, ben, shared, ada, "read")
     both = mk_note(conn, ben, "A note in two hubs.", hub=closed)
     graph.link(conn, ben, ref=both, to=shared, rel="part-of")
-    assert "supersedes=" not in handlers.get(conn, ben, ref=loose)
+    assert '"supersedes"' not in handlers.get(conn, ben, ref=loose)
     got = handlers.get(conn, ada, ref=both)
-    assert f"hub={ref(shared)!r}" in got
+    assert f'"hub": "{ref(shared)}"}}' in got
     assert ref(closed) not in got

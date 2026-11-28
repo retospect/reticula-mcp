@@ -531,8 +531,8 @@ async def connect(run: Run, client: httpx.AsyncClient, again: bool = False) -> s
             init = await session.initialize()
             listed = await session.list_tools()
             names = {t.name for t in listed.tools}
-            if "start" not in names:
-                fail("the server lists no start tool")
+            if "get" not in names:
+                fail("the server lists no get tool")
             if not again:
                 if not run.access:
                     fail("the client connected without asking for a token")
@@ -542,7 +542,9 @@ async def connect(run: Run, client: httpx.AsyncClient, again: bool = False) -> s
                     f" {len(names)} tools"
                 )
                 run.begin("start")
-            result = await session.call_tool("start", {}, read_timeout_seconds=limit)
+            result = await session.call_tool(
+                "get", {"path": "reticula/start"}, read_timeout_seconds=limit
+            )
             text = "\n".join(
                 c.text for c in result.content if isinstance(c, types.TextContent)
             )

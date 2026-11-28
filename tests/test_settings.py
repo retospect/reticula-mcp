@@ -9,6 +9,7 @@ import pytest
 
 from reticula_mcp import connection, permissions, resolve, settings
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.content.handlers import profile
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import ReticulaError
@@ -34,8 +35,8 @@ def test_profile_lists_the_settings_and_the_call(conn: Conn, ana: Account) -> No
     at = lines.index("settings:")
     assert lines[at + 1].startswith("- word handles: off (this connection): ")
     assert lines[at + 2].startswith("- listed: no (this account): ")  # new: unlisted
-    assert (
-        lines[at + 3] == 'change one with edit(ref="settings", text="word handles: on")'
+    assert lines[at + 3] == (
+        f"change one with {call('edit', ref='settings', text='word handles: on')}"
     )
 
 
@@ -79,8 +80,9 @@ def test_profile_says_what_each_value_does(conn: Conn, ana: Account) -> None:
     edit_settings(conn, ana, "listed: no")
     out = profile(conn, ana)
     assert (
-        '- listed: no (this account): search(kind="person") leaves this account out;'
-        " others can still share with it by its exact handle"
+        "- listed: no (this account): a search for people"
+        f" ({call('search', q='', t='person')}) leaves this account out; others can"
+        " still share with it by its exact handle"
     ) in out
 
 

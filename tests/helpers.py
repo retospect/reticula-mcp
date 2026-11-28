@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from reticula_mcp import calls, records
 from reticula_mcp import format as fmt
-from reticula_mcp import records
 from reticula_mcp.accounts import Account
 from reticula_mcp.db.pool import Conn
 
@@ -53,3 +53,20 @@ def make_atom(
     ).fetchone()
     assert row is not None
     return row
+
+
+#: arguments of the handlers that an action writes short
+_SHORT = {"query": "q", "kind": "t", "depth": "hops"}
+
+
+def as_call(
+    action: str, args: dict[str, Any] | None = None
+) -> tuple[str, dict[str, Any]]:
+    """A handler by its name and arguments, as the call an assistant sends for
+    it: the tool and its arguments, ``path`` first. ``profile`` with a handle
+    is the action ``rename``."""
+    args = {_SHORT.get(k, k): v for k, v in (args or {}).items()}
+    if action == "profile" and "handle" in args:
+        action = "rename"
+    path = calls.SEARCH if action == calls.SEARCH else f"reticula/{action}"
+    return calls.TOOLS[action], {"path": path, **args}

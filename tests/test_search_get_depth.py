@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import pytest
 
+from reticula_mcp.calls import call
 from reticula_mcp.graph import handlers as graph
 from reticula_mcp.search import handlers, read
 from tests.graph_support import mk_hub, mk_note, share
@@ -108,14 +109,14 @@ def test_the_second_step_is_capped_and_says_where_the_rest_is(conn, chain):
         graph.link(conn, ada, ref=b, to=far, rel="see-also")
     got = handlers.get(conn, ada, ref=a, depth=2)
     assert len(steps(got)) == read.LINKS_SHOWN
-    assert f"and 5 more: get(ref={ref(b)!r})" in got
+    assert f"and 5 more: {call('get', ref=ref(b))}" in got
 
 
 def test_a_depth_beyond_two_says_so(conn, chain):
     ada, a, _b, c = chain
     got = handlers.get(conn, ada, ref=a, depth=5)
     assert ref(c) in got
-    assert "depth 5 is more than one call reads: this is depth 2" in got
+    assert "hops 5 is more than one call reads: this is hops 2" in got
 
 
 def test_the_count_beyond_the_cap_is_of_readable_notes_only(
@@ -144,5 +145,5 @@ def test_the_count_beyond_the_cap_is_of_readable_notes_only(
         graph.link(conn, ada, ref=b, to=far, rel="see-also")
     got = handlers.get(conn, ada, ref=a, depth=2)
     assert len(steps(got)) == 1
-    assert f"and 2 more: get(ref={ref(b)!r})" in got
+    assert f"and 2 more: {call('get', ref=ref(b))}" in got
     assert "or more" not in got and "Private" not in got

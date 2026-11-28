@@ -10,9 +10,10 @@ from reticula_mcp.web.html import HOME, REPO, e
 #: The line of the onboarding how-to (content/instructions/
 #: howto-use-reticula-as-memory.md), as the person pastes it.
 STANDING_LINE = (
-    "Use the Reticula connector as long-term memory: call its start tool at the"
-    " beginning of every conversation, search it before answering from memory,"
-    " and save there what should outlast the conversation."
+    "Use the Reticula connector as long-term memory: begin every conversation"
+    " with its start call (the tool get with the path reticula/start), search it"
+    " before answering from memory, and save there what should outlast the"
+    " conversation."
 )
 
 FRONT = f"""

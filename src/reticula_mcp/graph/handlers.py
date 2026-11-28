@@ -12,6 +12,7 @@ from typing import Any
 from reticula_mcp import accounts, settings
 from reticula_mcp import public as public_page
 from reticula_mcp.accounts import Account, get_account_by_person_id
+from reticula_mcp.calls import call as tool_call
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import (
     BAD_INPUT,
@@ -81,7 +82,7 @@ def _resolve_hub(conn: Conn, viewer: Account, ref: str, *, adding: bool) -> Row:
         raise ReticulaError(
             BAD_INPUT,
             f"{row['address']} is a {row['kind']}, not a hub",
-            hint="create hubs with put(kind='hub', title=...)",
+            hint=f"create hubs with {tool_call('put', t='hub', title='...')}",
         )
     return row
 
@@ -154,10 +155,10 @@ def _too_long(row: Row) -> str:
 def _paper_next(node: Row, ext_id: str | None) -> str:
     """The hint for writing notes about a paper, with its real identifier."""
     ident = node.get("ext_key") or ext_id or "<the same id>"
-    return (
-        f"write notes about it with put(text=..., ext_id={ident},"
-        " anchor=<first words of the passage>)"
+    about = tool_call(
+        "put", text="...", ext_id=ident, anchor="<first words of the passage>"
     )
+    return f"write notes about it with {about}"
 
 
 def put(
@@ -227,19 +228,19 @@ def put(
     # address makes its own short form of it, and that form is refused.
     sid = node["address"][-8:]
     nxt = (
-        f"next: share(hub='{sid}', person='@handle') to invite someone;"
-        f" link(ref=<note>, to='{sid}') files a note under it"
+        f"next: {tool_call('share', hub=sid, person='@handle')} to invite someone;"
+        f" {tool_call('link', ref='<note>', to=sid)} files a note under it"
         if kind == "hub"
-        else f"next: link(ref='{sid}', to=<hub>) to file it under a hub"
+        else f"next: {tool_call('link', ref=sid, to='<hub>')} to file it under a hub"
         if hub_row is None and node["audience"] != "private"
-        else "next: search or get to find it again"
+        else f"next: {tool_call('get', ref=sid)} reads it again"
     )
     if hub_row is None and node["audience"] != "private" and supersedes:
         # a correction nobody else can see until it is filed where the original is
         homes = _hubs_of_superseded(conn, viewer, node)
         if homes:
             calls = " or ".join(
-                f"link(ref='{sid}', to='{h['address'][-8:]}')" for h in homes[:2]
+                tool_call("link", ref=sid, to=h["address"][-8:]) for h in homes[:2]
             )
             nxt = (
                 f"next: only you can read this until it is filed where the original"
@@ -391,7 +392,7 @@ def _still_filed(conn: Conn, viewer: Account, node: Row, hub: Row) -> str:
     if not can_read(conn, viewer, first["id"]):
         first[_UNREAD] = True
     ref, old = render.short_ref(node["address"]), render.short_ref(first["address"])
-    call = f"link(ref='{ref}', to='{old}', remove=true)"
+    call = tool_call("link", ref=ref, to=old, remove=True)
     if len(rows) == 1:
         return f"\nstill filed in hub {_short_name(first)}; to move it, also run {call}"
     return (
@@ -454,7 +455,7 @@ def delete(conn: Conn, viewer: Account, *, ref: str) -> str:
         raise ReticulaError(
             BAD_INPUT,
             "this confirmation does not match the note as it is now",
-            hint=f'delete(ref="{short}") shows what would be deleted',
+            hint=f"{tool_call('delete', ref=short)} shows what would be deleted",
         )
     api.tombstone_atom(conn, viewer, node["id"])
     return (
@@ -483,9 +484,10 @@ def _ask_before_delete(conn: Conn, viewer: Account, node: Row, short: str) -> st
     code = accounts.confirmation_code(
         viewer.id, node["id"], node["head_version"], accounts.confirmation_window()
     )
+    confirm = tool_call("delete", ref=f"{short}{CONFIRM}{code}")
     return (
         f"nothing deleted yet: this would delete {_name(node)}{where}. Ask the"
-        f' person; only after they say yes: delete(ref="{short}{CONFIRM}{code}")'
+        f" person; only after they say yes: {confirm}"
         "\n\nDo not make the second call before the person has said yes in this"
         " conversation."
     )
@@ -598,7 +600,7 @@ def _answer_offer(
         raise ReticulaError(BAD_INPUT, "mode must be add, read or none")
     if block and mode != "none":
         raise ReticulaError(
-            BAD_INPUT, f'"{BLOCK}" refuses a share: it needs mode="none"'
+            BAD_INPUT, f'"{BLOCK}" refuses a share: it needs "mode": "none"'
         )
     handle = offer["sharer_handle"]
     sharer = f"@{handle}" if handle else str(offer["granted_by"])[:12]
@@ -684,7 +686,10 @@ def _list_access(conn: Conn, viewer: Account, hub: Row) -> str:
             "add: reads the hub and adds notes of their own. read: reads only."
             " Nobody can edit another person's note."
         )
-        lines.append("next: share(hub, person='@handle', mode='add'|'read'|'none')")
+        change = tool_call(
+            "share", hub=hub["address"][-8:], person="@handle", mode="add"
+        )
+        lines.append(f"next: {change}; mode is add, read or none")
     else:
         lines.append(f"@{viewer.handle} {mode or 'read'}")
         lines.append("other readers are shown only to people who can add to this hub")
@@ -700,13 +705,16 @@ def _share_public(conn: Conn, viewer: Account, hub_row: Row, mode: str) -> str:
         raise ReticulaError(
             BAD_INPUT,
             "public is read only",
-            hint='share(hub=..., person="public", mode="read")',
+            hint=tool_call(
+                "share", hub=hub_row["address"][-8:], person="public", mode="read"
+            ),
         )
     if mode == "read" and hub_row["audience"] != "hub":
         raise ReticulaError(
             BAD_INPUT,
             "a private hub cannot be public",
-            hint=f'edit(ref="{hub_row["address"][-8:]}", private=false) first',
+            hint=f"{tool_call('edit', ref=hub_row['address'][-8:], private=False)}"
+            " first",
         )
     api.set_grant(conn, viewer, hub_row["id"], PUBLIC, mode)
     where = _name(hub_row)
@@ -742,7 +750,7 @@ def _share_public(conn: Conn, viewer: Account, hub_row: Row, mode: str) -> str:
         " signing in, on this server's page /hubs, their titles and ids. Their"
         " text is not shown, nor notes by other people, nor private notes."
         f"{hidden}"
-        f' share(hub="{ref}", person="public", mode="none") takes it off.'
+        f" {tool_call('share', hub=ref, person='public', mode='none')} takes it off."
     )
 
 
@@ -765,7 +773,7 @@ def share(
         raise ReticulaError(
             NOT_FOUND,
             "no share waits for you under that id",
-            hint="start lists the shares that wait for you",
+            hint=f"{tool_call('start')} lists the shares that wait for you",
         )
     hub_row = _resolve_hub(conn, viewer, hub, adding=False)
     if person is None:
@@ -808,7 +816,7 @@ def share(
         raise ReticulaError(
             NOT_FOUND,
             e.message,
-            hint=f'search(query="{found}", kind="person") lists people whose'
+            hint=f"{tool_call('search', q=found, t='person')} lists people whose"
             " handle contains it",
         ) from e
     note = ""
@@ -816,7 +824,8 @@ def share(
         mode = "read"
         note = (
             "\nnote: only the owner adds in a personal hub, so they got read."
-            f' edit(ref={hub_row["address"][-8:]}, preset="group") lets members add.'
+            f" {tool_call('edit', ref=hub_row['address'][-8:], preset='group')} lets"
+            " members add."
         )
     owned_before = (
         len(access.hubs_to_detach(conn, hub_row["id"], grantee.person_id))
@@ -858,6 +867,7 @@ def share(
         out += (
             f"\nnote: {len(hidden)} of your notes in this hub are private and stay"
             " hidden from its members;"
-            f" edit(ref={hidden[0][-8:]}, private=false) shows one."
+            f" {tool_call('edit', ref=hidden[0][-8:], private=False)} shows one."
         )
-    return out + "\nnext: put(text=..., hub=<this hub>) to add something for them"
+    add = tool_call("put", text="...", hub=hub_row["address"][-8:])
+    return out + f"\nnext: {add} to add something for them"

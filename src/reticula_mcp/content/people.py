@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from reticula_mcp import settings
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.search.render import quote
 
@@ -19,8 +20,8 @@ from reticula_mcp.search.render import quote
 LISTABLE = ("active", "provisional")
 
 NEXT = (
-    'next: share(hub=<hub>, person="@handle", mode="add" or "read")'
-    " shares a hub with one of them"
+    f"next: {call('share', hub='<hub>', person='@handle', mode='add')}"
+    ' shares a hub with one of them; "mode": "read" for read-only'
 )
 
 

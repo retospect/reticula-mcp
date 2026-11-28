@@ -57,11 +57,20 @@ def test_documented_commands_exist():
     assert {"serve", "migrate", "token", "account", "debug-notes"} <= commands
 
 
-def test_readme_lists_every_tool_and_no_other():
+def test_readme_lists_every_tool_and_every_path_and_no_other():
     readme = _text(DOCS[0])
     section = readme.split("## The tools", 1)[1].split("\n## ", 1)[0]
-    listed = re.findall(r"^\| `(\w+)` \|", section, flags=re.MULTILINE)
-    assert sorted(listed) == sorted(CONTRACT)
+    rows = re.findall(r"^\| `([\w/]+)` \|(?: `(\w+)` \|)?", section, flags=re.MULTILINE)
+    # a row of the first table names a tool; one of the second a path and its tool
+    assert [name for name, tool in rows if not tool] == list(CONTRACT)
+    actions = json.loads((ROOT / "tests" / "contract" / "actions.json").read_text())
+    paths = {
+        path: declared["tool"]
+        for path, declared in actions.items()
+        if path != "search" and not path.startswith("skill/")
+    }
+    paths["search"] = "get"
+    assert {name: tool for name, tool in rows if tool} == paths
 
 
 def test_docs_use_plain_punctuation():

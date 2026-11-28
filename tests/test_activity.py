@@ -34,7 +34,7 @@ from reticula_mcp.server import create_mcp
 from tests.auth_support import Assistant, run_mcp, start_live
 from tests.conftest import PASSWORD
 from tests.graph_support import addr
-from tests.helpers import make_atom
+from tests.helpers import as_call, make_atom
 
 COLUMNS = {"at", "account_id", "connection", "client", "tool", "outcome", "ref"}
 
@@ -75,7 +75,7 @@ class App:
     def call(self, access: AccessToken | None, tool: str, **args: Any) -> str:
         async def go() -> str:
             auth_context_var.set(AuthenticatedUser(access) if access else None)
-            blocks = await self.mcp.call_tool(tool, args)
+            blocks = await self.mcp.call_tool(*as_call(tool, args))
             return str(blocks[0].text)
 
         return asyncio.run(go())
@@ -171,7 +171,7 @@ def test_an_ok_call_and_a_refused_call_each_leave_one_row_of_these_fields(
     assert refused.startswith("[error:NotFound]")
     app.settle()
     rows = app.rows()
-    assert [r["tool"] for r in rows] == ["profile", "get"]
+    assert [r["tool"] for r in rows] == ["reticula/profile", "reticula/get"]
     ok, bad = rows
     assert set(ok) == COLUMNS
     assert before - timedelta(seconds=1) <= ok["at"] <= datetime.now(UTC)
@@ -206,10 +206,10 @@ def test_every_error_code_is_the_outcome_and_an_unexpected_failure_is_internal(
     app.settle()
     got = [(r["tool"], r["outcome"]) for r in app.rows()]
     assert got == [
-        ("profile", "BadInput"),
-        ("share", "NotFound"),
-        ("delete", "NotFound"),
-        ("broken", "Internal"),
+        ("reticula/rename", "BadInput"),
+        ("reticula/share", "NotFound"),
+        ("reticula/delete", "NotFound"),
+        ("search", "Internal"),
     ]
 
 
@@ -230,8 +230,8 @@ def test_a_refusal_by_the_write_limit_is_logged_with_its_code(
     assert app.call(access, "put", text="two").startswith("[error:RateLimited]")
     app.settle()
     assert [(r["tool"], r["outcome"]) for r in app.rows()] == [
-        ("put", "ok"),
-        ("put", "RateLimited"),
+        ("reticula/put", "ok"),
+        ("reticula/put", "RateLimited"),
     ]
 
 
@@ -262,14 +262,14 @@ def test_ref_is_the_short_id_of_the_callers_own_note_and_never_another_persons(
     assert (
         ana_rows
         == [
-            ("put", None),  # a new note names nothing
-            ("put", None),  # a new hub names nothing
-            ("share", hub[-8:]),
-            ("put", hub[-8:]),
-            ("get", mine[-8:]),
-            ("get", mine[-8:]),
-            ("get", mine[-8:]),
-            ("edit", mine[-8:]),
+            ("reticula/put", None),  # a new note names nothing
+            ("reticula/put", None),  # a new hub names nothing
+            ("reticula/share", hub[-8:]),
+            ("reticula/put", hub[-8:]),
+            ("reticula/get", mine[-8:]),
+            ("reticula/get", mine[-8:]),
+            ("reticula/get", mine[-8:]),
+            ("reticula/edit", mine[-8:]),
         ]
     )
 
@@ -285,20 +285,18 @@ def test_ref_is_the_short_id_of_the_callers_own_note_and_never_another_persons(
     app.call(b, "get", ref=own[-8:])
     app.settle()
     bo_rows = [(r["tool"], r["ref"]) for r in app.rows() if r["account_id"] == bo.id]
-    assert (
-        bo_rows
-        == [
-            ("share", None),  # the yes to Ana's share: Ana's hub is not named
-            ("get", None),
-            ("search", None),
-            ("put", None),
-            ("get", None),
-            ("put", None),
-            ("link", own[-8:]),
-            ("link", own[-8:]),
-            ("get", own[-8:]),
-        ]
-    )
+    assert bo_rows == [
+        # the yes to Ana's share: Ana's hub is not named
+        ("reticula/share", None),
+        ("reticula/get", None),
+        ("search", None),
+        ("reticula/put", None),
+        ("reticula/get", None),
+        ("reticula/put", None),
+        ("reticula/link", own[-8:]),
+        ("reticula/link", own[-8:]),
+        ("reticula/get", own[-8:]),
+    ]
 
 
 def test_no_column_of_any_row_holds_a_query_a_text_a_title_a_reply_or_a_handle(
@@ -346,7 +344,7 @@ def test_a_connector_sign_in_and_an_operator_token_name_their_client(
         conn.commit()
 
     async def profile(session: Any, init: Any) -> str:
-        result = await session.call_tool("profile", {})
+        result = await session.call_tool(*as_call("profile", {}))
         return str(result.content[0].text)
 
     with start_live(fresh_db_url) as live:
@@ -738,7 +736,7 @@ def test_what_is_queued_is_written_when_the_server_stops(
         app.call(access, "profile")
     assert app.rows() == []  # still waiting for its second
     activity.stop(app.db)
-    assert [r["tool"] for r in app.rows()] == ["profile"] * 3
+    assert [r["tool"] for r in app.rows()] == ["reticula/profile"] * 3
     assert app.log is not None and not app.log.alive()
 
 

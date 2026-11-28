@@ -3,6 +3,8 @@ ends with that hub and the call that completes a move: withdraw it there."""
 
 from __future__ import annotations
 
+from reticula_mcp.calls import call as named
+from reticula_mcp.dispatch.skills import example_calls
 from reticula_mcp.graph import api, handlers
 from tests.graph_support import mk_hub, mk_note, share
 
@@ -23,7 +25,7 @@ def test_a_new_filing_names_the_other_hub_and_the_second_call(conn, make_account
     out = handlers.link(conn, z, ref=note, to=new)
     assert out.splitlines()[-1] == (
         f'still filed in hub {old[-8:]} "Garden"; to move it, also run'
-        f" link(ref='{note[-8:]}', to='{old[-8:]}', remove=true)"
+        f" {named('link', ref=note[-8:], to=old[-8:], remove=True)}"
     )
 
 
@@ -32,10 +34,10 @@ def test_the_call_in_the_line_completes_the_move(conn, make_account):
     old, new = mk_hub(conn, z, "Garden"), mk_hub(conn, z, "Kitchen")
     note = mk_note(conn, z, "x", hub=old)
     out = handlers.link(conn, z, ref=note, to=new)
-    call = out.splitlines()[-1].split("also run ", 1)[1]
-    ref = call.split("ref='", 1)[1].split("'", 1)[0]
-    to = call.split("to='", 1)[1].split("'", 1)[0]
-    handlers.link(conn, z, ref=ref, to=to, remove=True)
+    ((tool, arguments),) = example_calls(out.splitlines()[-1])
+    assert tool == "create" and arguments["path"] == "reticula/link"
+    assert arguments["remove"] is True
+    handlers.link(conn, z, ref=arguments["ref"], to=arguments["to"], remove=True)
     assert hubs_of(conn, note) == {new}
 
 
@@ -47,7 +49,7 @@ def test_several_other_hubs_are_counted(conn, make_account):
     out = handlers.link(conn, z, ref=note, to=c)
     assert out.splitlines()[-1] == (
         f'still filed in 2 other hubs, among them hub {a[-8:]} "A"; to move it out'
-        f" of that one, also run link(ref='{note[-8:]}', to='{a[-8:]}', remove=true)"
+        f" of that one, also run {named('link', ref=note[-8:], to=a[-8:], remove=True)}"
     )
 
 

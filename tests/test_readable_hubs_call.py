@@ -15,6 +15,7 @@ from reticula_mcp.search import handlers as search_handlers
 from tests.auth_support import run_mcp, start_live
 from tests.conftest import PASSWORD
 from tests.graph_support import mk_hub, mk_note, share, sql_node_id
+from tests.helpers import as_call
 from tests.search_support import SqlSpy, spy_on_sql
 
 
@@ -158,7 +159,7 @@ def test_the_list_is_what_the_sql_function_returns(conn, make_account):
 
 def call(live: Any, token: str, tool: str, **args: Any) -> str:
     async def work(session: Any, _init: Any) -> str:
-        result = await session.call_tool(tool, args)
+        result = await session.call_tool(*as_call(tool, args))
         return "\n".join(c.text for c in result.content if hasattr(c, "text"))
 
     out: str = run_mcp(live, token, work)
@@ -206,7 +207,7 @@ def test_the_server_opens_a_call_for_tools_that_read_and_never_for_one_that_writ
             ("edit", {"ref": "abcdef12", "text": "a note, again"}),
             ("link", {"ref": "abcdef12", "to": "abcdef13", "rel": "cites"}),
             ("delete", {"ref": "abcdef12"}),
-            ("share", {"hub": "abcdef12"}),
+            ("access", {"hub": "abcdef12"}),  # who has access: a read
             ("share", {"hub": "abcdef12", "person": "@ben", "mode": "read"}),
         ):
             # "ok" is the stand-in's answer: the call reached the handler

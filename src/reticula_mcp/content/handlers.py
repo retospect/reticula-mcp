@@ -16,6 +16,7 @@ from typing import Any
 
 from reticula_mcp import accounts, connection, public, settings
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.content import bootstrap
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.graph import access
@@ -195,7 +196,7 @@ def _hub_lines(
         )
         lines += foreign
     if len(rows) > limit:
-        lines.append(f'- and {len(rows) - limit} more: search(query="", kind="hub")')
+        lines.append(f"- and {len(rows) - limit} more: {call('search', q='', t='hub')}")
     return lines
 
 
@@ -243,7 +244,7 @@ def _news_lines(conn: Conn, viewer: Account, hubs: list[dict[str, Any]]) -> list
         when = "that time" if lines else f"the last {days} days"
         lines.append(f"Newly shared with you in {when}: {', '.join(named)}{more}.")
     if lines:
-        lines[-1] += f' List them with search(query="", since="{days}d").'
+        lines[-1] += f" List them with {call('search', q='', since=f'{days}d')}."
     return lines
 
 
@@ -255,12 +256,12 @@ def offer_line(
     who = f"@{handle}" if handle else str(granted_by)[:12]
     ref = short_id(address)
     me = f"@{viewer.handle}"
+    accept = call("share", hub=ref, person=me, mode=mode)
+    block = call("share", hub=f"{ref}:block", person=me, mode="none")
     return (
         f"- {who} shared a hub with you, not yet accepted: id {ref}, to"
-        f' {mode}. Ask the person; accept: share(hub="{ref}",'
-        f' person="{me}", mode="{mode}"); refuse: the same with'
-        f' mode="none"; refuse and stop shares from {who}:'
-        f' share(hub="{ref}:block", person="{me}", mode="none")'
+        f" {mode}. Ask the person; accept: {accept}; refuse: the same with"
+        f' "mode": "none"; refuse and stop shares from {who}: {block}'
     )
 
 
@@ -373,17 +374,20 @@ def start(conn: Conn, viewer: Account) -> str:
     out += _offer_lines(conn, viewer)
     others = _other_instructions(conn, viewer)
     if others:
-        out.append("More instructions (get one by id):")
+        out.append(f"More instructions (read one with {call('get', ref='<id>')}):")
         out += [f"- {r['title']}  id {short_id(r['address'])}" for r in others]
     if _own_note_count(conn, viewer) == 0 and not any(h["own"] for h in hubs):
         out += [
             "",
             "Nothing is saved on this account yet. First step: save one note with"
-            " put(text=..., title=...). To share notes later, create a hub with"
-            ' put(kind="hub", title=...) and use share.',
+            f" {call('put', text='...', title='...')}. To share notes later, create"
+            f" a hub with {call('put', t='hub', title='...')} and share it.",
         ]
     out += _onboarding_lines(conn, viewer)
-    out.append("next: search(query=...) before you write, then put(...).")
+    out.append(
+        f"next: {call('search', q='...')} before you write, then"
+        f" {call('put', text='...', title='...')}."
+    )
     return "\n".join(out)
 
 
@@ -404,7 +408,7 @@ def _onboarding_lines(conn: Conn, viewer: Account) -> list[str]:
         return []
     ref = short_id(node["address"])
     return [
-        f'First time on this connection: read the instruction get(ref="{ref}")'
+        f"First time on this connection: read the instruction {call('get', ref=ref)}"
         " and follow it once."
     ]
 

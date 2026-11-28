@@ -16,6 +16,7 @@ import json
 import pytest
 
 from reticula_mcp import accounts
+from reticula_mcp.calls import call
 from reticula_mcp.content import bootstrap
 from reticula_mcp.content import hooks as content_hooks
 from reticula_mcp.errors import BAD_INPUT, ReticulaError
@@ -301,7 +302,7 @@ def test_no_words_and_kind_hub_lists_the_hubs_one_can_read(conn, make_account):
     assert by_ref[ref(adds)].endswith(" · add · 0 notes")
     assert by_ref[ref(reads)].endswith(" · read · 0 notes")
     assert "@ann" in by_ref[ref(adds)] and "@" not in by_ref[ref(first)]
-    assert out.splitlines()[-1].startswith("next: get(ref)")
+    assert out.splitlines()[-1].startswith(f"next: {call('get', ref='<id>')} reads")
     # blank and missing words are the same thing
     assert handlers.search(conn, z, query="  \n ", kind="hub", limit=50) == out
 
@@ -315,7 +316,7 @@ def test_a_listing_says_how_many_more_there_are(conn, make_account):
     more = [ln for ln in out.splitlines() if ln.startswith("... ")]
     assert more == [
         "... 3 more: raise limit (at most 50), or add words to the query, or"
-        " list one hub with search(query='', hub=<hub>)"
+        f" list one hub with {call('search', q='', hub='<hub>')}"
     ]
     assert "more" not in handlers.search(conn, z, query="", kind="hub", limit=5)
 
@@ -352,7 +353,7 @@ def test_no_words_without_a_kind_or_a_hub_is_refused_with_the_way_to_list(
         with pytest.raises(ReticulaError) as caught:
             handlers.search(conn, z, query=query)
         assert caught.value.code == BAD_INPUT
-        assert "search(query='', kind='hub')" in (caught.value.hint or "")
+        assert call("search", q="", t="hub") in (caught.value.hint or "")
 
 
 def test_an_empty_listing_and_a_wrong_kind_say_so(conn, make_account):
@@ -559,8 +560,14 @@ def test_a_paper_lists_the_notes_about_it_that_one_can_read(conn, reading_group)
     at = lines.index(next(ln for ln in lines if ln.startswith(f"- {ref(first)} ")))
     assert lines[at + 1] == '  anchor: "Array programming provides"'
     assert (
-        f'next: put(text=<your note>, ext_id="{KEY}", anchor=<first words of the'
-        " passage>) writes a note about this paper"
+        "next: "
+        + call(
+            "put",
+            text="<your note>",
+            ext_id=KEY,
+            anchor="<first words of the passage>",
+        )
+        + " writes a note about this paper"
     ) in lines
     theirs = handlers.get(conn, b, ref=stub)
     assert "notes about this paper (newest first, 2 of 2):" in theirs.splitlines()
@@ -603,7 +610,7 @@ def test_more_notes_than_the_paper_shows_are_listed_by_a_search(
     assert "notes about this paper (newest first, 2 of 3):" in got.splitlines()
     assert listed(got) == [ref(private), ref(second)]
     assert (
-        f"... 1 more: search(query=\"{KEY}\", kind='note', limit=3)"
+        f"... 1 more: {call('search', q=KEY, t='note', limit=3)}"
         " lists the notes about a paper"
     ) in got.splitlines()
     found = handlers.search(conn, z, query=KEY, kind="note", limit=3)
@@ -636,7 +643,7 @@ def test_a_passage_cannot_forge_a_line(conn, reading_group):
         (forged, first),
     )
     for out in (handlers.get(conn, b, ref=first), handlers.get(conn, b, ref=stub)):
-        assert not any(ln.startswith("next: delete") for ln in out.splitlines())
+        assert not any(ln.startswith("next: destroy") for ln in out.splitlines())
         assert not any(ln.startswith("[approved") for ln in out.splitlines())
         anchors = [ln.strip() for ln in out.splitlines() if "anchor: " in ln]
         assert len(anchors) == 1 and anchors[0].startswith('anchor: "the passage\\"')

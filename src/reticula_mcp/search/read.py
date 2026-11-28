@@ -29,6 +29,7 @@ from typing import Any
 from reticula_mcp import format as fmt
 from reticula_mcp import public
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call, cut
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import BAD_INPUT, NOT_FOUND, ReticulaError
 from reticula_mcp.graph.access import adders_from_above, readers_above
@@ -86,7 +87,8 @@ def _split_offset(ref: str) -> tuple[str, int]:
         raise ReticulaError(
             BAD_INPUT,
             f"the offset after + must be a whole number of 0 or more, not {tail[:40]!r}",
-            hint="get(ref='1a2b3c4d+20') reads from the 21st member or character",
+            hint=f"{call('get', ref='1a2b3c4d+20')} reads from the 21st member or"
+            " character",
         )
     return base.strip(), min(int(tail), MAX_OFFSET)
 
@@ -486,7 +488,7 @@ def _second_step_lines(
         vias = list(dict.fromkeys(r["via"] for r in rest)) or [shown[-1]["via"]]
         refs = fetch_rows(conn, viewer, vias, text_chars=0)
         calls = ", ".join(
-            f"get(ref={render.short_ref(refs[v]['address'])!r})"
+            call("get", ref=render.short_ref(refs[v]["address"]))
             for v in vias
             if v in refs
         )
@@ -558,7 +560,7 @@ def _text_part(row: Row, offset: int) -> list[str]:
     if end < total:
         lines.append(
             f"text: characters {offset + 1} to {end} of {total};"
-            f" next part: get(ref='{ref}+{end}')"
+            f" next part: {call('get', ref=f'{ref}+{end}')}"
         )
     else:
         lines.append(
@@ -655,9 +657,9 @@ def _paper_notes(
         if r["anchor"]:
             lines.append(f"  anchor: {render.quote(str(r['anchor']), 200)}")
     if total > len(page):
+        more = call("search", q=cut(str(key), 300), t="note", limit=min(total, 50))
         lines.append(
-            f"... {total - len(page)} more: search(query={render.quote(str(key), 300)},"
-            f" kind='note', limit={min(total, 50)}) lists the notes about a paper"
+            f"... {total - len(page)} more: {more} lists the notes about a paper"
         )
     return lines
 
@@ -704,8 +706,9 @@ def _render_note(
         lines.extend(_second_step_lines(conn, viewer, row, chain.linked))
     if asked is not None and asked > MAX_DEPTH:
         lines.append(
-            f"depth {min(asked, 10**6)} is more than one call reads: this is depth"
-            f" {MAX_DEPTH} (two link steps); read a linked note with get(ref=<its id>)"
+            f"hops {min(asked, 10**6)} is more than one call reads: this is hops"
+            f" {MAX_DEPTH} (two link steps); read a linked note with"
+            f" {call('get', ref='<its id>')}"
         )
     if row.get("tags"):
         lines.append("tags: " + " ".join(render.quote(t, 30) for t in row["tags"][:12]))
@@ -714,36 +717,39 @@ def _render_note(
     lines.extend(_text_part(row, 0))
     if row["kind"] == "paper" and row.get("ext_key"):
         lines.extend(_paper_notes(conn, viewer, row, history=history))
-        lines.append(
-            f"next: put(text=<your note>, ext_id={render.quote(str(row['ext_key']), 300)},"
-            " anchor=<first words of the passage>) writes a note about this paper"
+        about = call(
+            "put",
+            text="<your note>",
+            ext_id=cut(str(row["ext_key"]), 300),
+            anchor="<first words of the passage>",
         )
+        lines.append(f"next: {about} writes a note about this paper")
     for theirs in chain.disputable[:3]:
         # someone else's correction hides this note from search and hub lists
         # unless its author says they do not accept it
         lines.append(
-            f"next: link(ref={ref!r}, to={theirs!r}, rel='disputes') keeps yours shown"
+            f"next: {call('link', ref=ref, to=theirs, rel='disputes')} keeps yours"
+            " shown"
         )
     for mine in chain.hides_own[:3]:
         # the same step, offered where the author of the hidden note arrives:
         # search finds this note, not theirs
         lines.append(
-            f"next: link(ref={mine!r}, to={ref!r}, rel='disputes') shows your note"
-            " again beside this one, if you do not accept the correction"
+            f"next: {call('link', ref=mine, to=ref, rel='disputes')} shows your"
+            " note again beside this one, if you do not accept the correction"
         )
     if row["author"] == viewer.person_id:
         lines.append(
-            f"next: edit(ref={ref!r}) to change it; link(ref={ref!r}, to=<hub>) to file it"
+            f"next: {call('edit', ref=ref, text='<the new text>')} to change it;"
+            f" {call('link', ref=ref, to='<hub>')} to file it"
         )
     else:
         parents = _parents(conn, viewer, row["id"], readable_hub_ids(conn, viewer))
         if parents:
             hub = render.short_ref(parents[0]["address"])
-            lines.append(
-                f"next: put(text=<the correction>, supersedes={ref!r}, hub={hub!r})"
-                " replaces it in the same hub"
-            )
-        lines.append(f"next: link(ref={ref!r}, to=<hub>) files it under a hub")
+            correct = call("put", text="<the correction>", supersedes=[ref], hub=hub)
+            lines.append(f"next: {correct} replaces it in the same hub")
+        lines.append(f"next: {call('link', ref=ref, to='<hub>')} files it under a hub")
     return "\n".join(lines)
 
 
@@ -1009,7 +1015,8 @@ def _load_body(
 
 
 def _call(ref: str, offset: int, history: bool) -> str:
-    return f"get(ref='{ref}+{offset}'" + (", history=true)" if history else ")")
+    more = {"history": True} if history else {}
+    return call("get", ref=f"{ref}+{offset}", **more)
 
 
 def _body_lines(body: _Body, indent: str, history: bool) -> list[str]:
@@ -1030,7 +1037,7 @@ def _body_lines(body: _Body, indent: str, history: bool) -> list[str]:
         if body.sub_total > len(body.subs):
             out.append(
                 f"{indent}... {body.sub_total - len(body.subs)} more sub-hubs;"
-                f" find them with search(query=..., kind='hub', hub={ref!r})"
+                f" find them with {call('search', q='...', t='hub', hub=ref)}"
             )
     if body.members:
         shown = len(body.members)
@@ -1090,7 +1097,7 @@ def _budget_line(skipped: list[_Sub]) -> str:
     n = len(skipped)
     return (
         f"not expanded, to keep this answer short: {n} sub-hub{'s' if n != 1 else ''};"
-        f" read one with get(ref=<a sub-hub>), for example get(ref='{first}')"
+        f" read one, for example {call('get', ref=first)}"
     )
 
 
@@ -1169,7 +1176,7 @@ def _render_part(
     if offset or history:
         raise ReticulaError(
             BAD_INPUT,
-            "a group lists the current notes: not with a page or history=true",
+            "a group lists the current notes: not with a page or with history",
         )
     ref = render.short_ref(row["address"])
     notes, _total = groups.load(conn, viewer, row["id"])
@@ -1234,10 +1241,12 @@ def _render_hub(
         lines.append(_budget_line(skipped))
     if asked is not None and asked > MAX_DEPTH:
         lines.append(
-            f"depth {min(asked, 10**6)} is more than one call reads: this is depth"
-            f" {MAX_DEPTH} (sub-hubs opened once); read a sub-hub with get(ref=<its id>)"
+            f"hops {min(asked, 10**6)} is more than one call reads: this is hops"
+            f" {MAX_DEPTH} (sub-hubs opened once); read a sub-hub with"
+            f" {call('get', ref='<its id>')}"
         )
     lines.append(
-        f"next: put(text=..., hub={ref!r}) adds a note; history=true shows replaced notes"
+        f"next: {call('put', text='...', hub=ref)} adds a note;"
+        f" {call('get', ref=ref, history=True)} shows replaced notes"
     )
     return "\n".join(lines)

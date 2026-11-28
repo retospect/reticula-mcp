@@ -19,6 +19,7 @@ from reticula_mcp.db.pool import STATEMENT_TIMEOUT_SECONDS, Database
 from reticula_mcp.errors import RATE_LIMITED, UNAVAILABLE, ReticulaError
 from reticula_mcp.search import handlers as search_handlers
 from reticula_mcp.server import build_app
+from tests.helpers import as_call
 from tests.test_server_skeleton import Live, run_mcp
 
 
@@ -72,7 +73,7 @@ def test_a_slow_statement_is_stopped_and_reported_in_one_line(
 
     async def work(session, init):
         started = time.monotonic()
-        result = await session.call_tool("search", {"query": "q"})
+        result = await session.call_tool(*as_call("search", {"query": "q"}))
         return result.content[0].text, time.monotonic() - started
 
     text, took = run_mcp(live, token, work)
@@ -155,12 +156,16 @@ def test_writes_over_the_rate_are_refused_with_a_time_and_reads_are_not(serve):
         out = []
         for i in range(5):
             out.append(
-                (await session.call_tool("put", {"text": f"note {i}"})).content[0].text
+                (await session.call_tool(*as_call("put", {"text": f"note {i}"})))
+                .content[0]
+                .text
             )
         out.append(
-            (await session.call_tool("search", {"query": "note"})).content[0].text
+            (await session.call_tool(*as_call("search", {"query": "note"})))
+            .content[0]
+            .text
         )
-        out.append((await session.call_tool("start", {})).content[0].text)
+        out.append((await session.call_tool(*as_call("start", {}))).content[0].text)
         return out
 
     results = run_mcp(live, busy, work)
@@ -176,7 +181,9 @@ def test_writes_over_the_rate_are_refused_with_a_time_and_reads_are_not(serve):
 
     # the count is per account
     async def one(session, init):
-        return (await session.call_tool("put", {"text": "mine"})).content[0].text
+        return (
+            (await session.call_tool(*as_call("put", {"text": "mine"}))).content[0].text
+        )
 
     assert run_mcp(live, other, one).startswith("saved note")
 
@@ -187,13 +194,13 @@ def test_every_write_tool_counts_and_listing_access_does_not(serve):
 
     async def work(session, init):
         async def call(name, **args):
-            return (await session.call_tool(name, args)).content[0].text
+            return (await session.call_tool(*as_call(name, args))).content[0].text
 
         hub = await call("put", kind="hub", title="h", text="h")
         address = hub.split()[2]
         return [
             hub,
-            await call("share", hub=address),  # lists access: a read
+            await call("access", hub=address),  # lists access: a read
             await call("edit", ref=address, text="x"),
             await call("link", ref=address, to=address, rel="cites"),
             await call("delete", ref=address),
@@ -238,7 +245,7 @@ def _texts(live: Live, token: str, calls: list[tuple[str, dict]]) -> list[str]:
     async def work(session, init):
         out = []
         for tool, args in calls:
-            result = await session.call_tool(tool, args)
+            result = await session.call_tool(*as_call(tool, args))
             out.append(result.content[0].text)
         return out
 

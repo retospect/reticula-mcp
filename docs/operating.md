@@ -81,11 +81,11 @@ The commands are written for the Docker Compose files in [`deploy/`](../deploy) 
    ../scripts/smoke http://127.0.0.1:8787
    ```
 
-   It walks the path an assistant takes: discovery, client registration, sign-up, token exchange, then `start`, `put`, `search`, `get` and `delete` over MCP, and it revokes its tokens at the end. It prints one line per step, 14 in all. Each must start with `ok`.
+   It walks the path an assistant takes: discovery, client registration, sign-up, token exchange, then a start, a note written, a search, a read and a delete over MCP, and it revokes its tokens at the end. It prints one line per step, 14 in all. Each must start with `ok`.
 
    Each run leaves one account named `smoke-<id>@example.com`, one registered client and one erased note. The last lines of the output list them. Each run also counts as one sign-up from your address, so with the default limit the sixth run within an hour fails at `sign-up` with status 429. To sign in to an account from an earlier run instead, pass `--email` and put its password in `SMOKE_PASSWORD`.
 
-   A second script, `../scripts/oauth-client-check`, takes the same arguments and lets the OAuth client of the MCP Python SDK sign in, call `start` and renew its token; it prints 12 lines that must start with `ok`, and it leaves an account named `sdk-<id>@example.com` and counts as a sign-up too.
+   A second script, `../scripts/oauth-client-check`, takes the same arguments and lets the OAuth client of the MCP Python SDK sign in, make the start call and renew its token; it prints 12 lines that must start with `ok`, and it leaves an account named `sdk-<id>@example.com` and counts as a sign-up too.
 
 6. Decide how assistants reach the server before you connect the first one. An assistant that runs on this machine can use `http://127.0.0.1:8787/mcp` as it is. For every other assistant, do the next section first: a later change of the public address disconnects every assistant that signed in.
 
@@ -357,8 +357,8 @@ To take the public name down, run `docker compose stop tailscale`. This was not 
 | Client registrations per client address | `RETICULA_REGISTER_RATE`, default `20/hour` |
 | Failed sign-ins for one e-mail address from one client address | 6 in 15 minutes |
 | Failed sign-ins from one client address | 30 in 15 minutes |
-| Writes per account (`put`, `edit`, `link`, `share`, `delete`) | `RETICULA_WRITE_RATE`, default `600/hour` |
-| Reads per account (`start`, `profile`, `search`, `get`, `share` without a person) | `RETICULA_READ_RATE`, default `300/minute` |
+| Writes per account (every call through `create`, `destroy` or `share`) | `RETICULA_WRITE_RATE`, default `600/hour` |
+| Reads per account (every call through `get`) | `RETICULA_READ_RATE`, default `300/minute` |
 | Reads of one account at once | `RETICULA_READ_CONCURRENCY`, default `4` |
 | Time for one read | `RETICULA_READ_SECONDS`, default `20` seconds, then the tool answers `Unavailable` |
 | Time for one database statement of a tool call | 15 seconds, then the tool answers `Unavailable` |
@@ -391,7 +391,7 @@ A line has the time in UTC, the method, the path without its query string, the s
 
 Behind a proxy that is not in `RETICULA_TRUSTED_PROXIES`, `from=` is the proxy's address on every line. Measured with a Caddy container at `172.31.89.10` in front: with nothing trusted the lines had `from=172.31.89.10`, also for a request that sent an `X-Forwarded-For` of its own, and with that address trusted they had the address the proxy saw the caller come from. A process on the host reaches the server from the gateway address, so that is what `from=` shows for a tunnel on the host. With the gateway trusted, a request that carried `X-Forwarded-For: 203.0.113.7` was logged with `from=203.0.113.7`, and one without the header with the gateway address.
 
-A request for `/healthz` that gets status 200 leaves no line, because the container asks every few seconds. A tool that fails answers with status 200 and its error as text. Its line has no reason: a `get` for a note that does not exist was logged as `POST /mcp 200`.
+A request for `/healthz` that gets status 200 leaves no line, because the container asks every few seconds. A tool that fails answers with status 200 and its error as text. Its line has no reason: a read of a note that does not exist was logged as `POST /mcp 200`.
 
 A line never holds a request body, a token, a note, or what a tool was asked and answered. After the runs for the next part (a sign-up, sign-ins, a wrong password, tokens, a renewal, and tool calls that wrote and searched a note) the log was searched for the passwords, the access and refresh tokens, the authorization codes, the `state` and PKCE values, the hidden values of the sign-in page, the e-mail address, the handle, and the title and text of the note. None of them was in it. Of the client id, which has 26 characters, it held the first 10.
 

@@ -17,11 +17,12 @@ from reticula_mcp.readlimit import ReadLimits, ReadRefused, deadline
 from reticula_mcp.search import handlers as search_handlers
 from tests.auth_support import run_mcp, start_live
 from tests.conftest import PASSWORD
+from tests.helpers import as_call
 
 
 def call(live: Any, token: str, tool: str, **args: Any) -> str:
     async def work(session: Any, _init: Any) -> str:
-        result = await session.call_tool(tool, args)
+        result = await session.call_tool(*as_call(tool, args))
         return "\n".join(c.text for c in result.content if hasattr(c, "text"))
 
     out: str = run_mcp(live, token, work)

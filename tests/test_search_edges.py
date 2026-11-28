@@ -14,6 +14,7 @@ import pytest
 
 from reticula_mcp import format as fmt
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call as call_text
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers as graph
@@ -575,7 +576,7 @@ def test_depth_is_clamped_to_one_through_two(conn, make_account):
         said = [
             ln for ln in answers[asked].splitlines() if "more than one call reads" in ln
         ]
-        assert len(said) == 1 and "depth 2" in said[0]
+        assert len(said) == 1 and "hops 2" in said[0]
 
 
 def _wide_tree(conn: Conn, who: Account) -> Node:
@@ -599,9 +600,9 @@ def test_a_wide_hub_stays_under_150_lines_and_says_where_it_stopped(
     lines = out.splitlines()
     assert len(lines) < 150
     notice = [ln for ln in lines if "not expanded" in ln]
-    assert len(notice) == 1 and "get(ref=<a sub-hub>)" in notice[0]
+    assert len(notice) == 1 and "read one, for example get {" in notice[0]
     # the example it names is a real sub-hub that reads on its own
-    named = re.search(r"get\(ref='([0-9a-f]{8})'\)", notice[0])
+    named = re.search(r'"ref": "([0-9a-f]{8})"\}', notice[0])
     assert named
     assert named.group(1) in out
     sub = get(conn, alice, named.group(1), depth=1)
@@ -672,7 +673,7 @@ def test_a_hub_of_3000_members_answers_in_groups_with_bounded_statements(
     out = get(conn, alice, hub["address"])
     assert sql.rows < 3_200 and len(sql.statements) < 100
     assert "3000 notes in 26 groups by their words," in out
-    assert f'the newest notes first: search(query="", hub="{ref}")' in out
+    assert f"the newest notes first: {call_text('search', q='', hub=ref)}" in out
     page = get(conn, alice, f"{ref}+20")  # pages as before
     assert titles(page) == [f"Note {i}" for i in range(21, 41)]
 
@@ -683,12 +684,12 @@ def test_the_next_page_continues_in_the_same_order(conn, make_account):
     ref = render.short_ref(hub["address"])
     page = get(conn, alice, f"{ref}+20")
     assert titles(page) == [f"Note {i}" for i in range(21, 41)]
-    assert f"... 2960 more; next page: get(ref='{ref}+40')" in page
+    assert f"... 2960 more; next page: {call_text('get', ref=f'{ref}+40')}" in page
     # only the head and the list: no access line, hub text, path or sub-hubs
     lines = page.splitlines()
     assert lines[0] == f'{ref} hub "Big"'
     assert lines[1] == f"address: {hub['address']}"
-    for absent in ("access:", "path:", "by @", "<<<", "sub-hubs:", "next: put("):
+    for absent in ("access:", "path:", "by @", "<<<", "sub-hubs:", "next: create {"):
         assert absent not in page
     assert "members (newest first, 21 to 40 of 3000):" in page
 
@@ -703,7 +704,9 @@ def test_following_the_next_page_line_walks_every_member_once(conn, make_account
     for _ in range(10):
         out = get(conn, alice, call)
         seen.extend(titles(out))
-        step = re.search(r"next page: get\(ref='([^']+)'\)", out)
+        step = re.search(
+            r'next page: get \{"path": "reticula/get", "ref": "([^"]+)"', out
+        )
         if not step:
             assert "last page" in out or len(seen) <= 20
             break
@@ -762,7 +765,7 @@ def test_pages_count_and_list_only_what_the_viewer_may_read(conn, make_account):
     ref = render.short_ref(hub["address"])
     first = get(conn, carol, ref)
     assert "members (newest first, 20 of 25):" in first
-    assert "... 5 more; next page: get(ref='" + ref + "+20')" in first
+    assert f"... 5 more; next page: {call_text('get', ref=f'{ref}+20')}" in first
     page = get(conn, carol, f"{ref}+20")
     assert titles(page) == [f"Note {i}" for i in range(21, 26)]
     assert "last page: 25 members in all" in page
@@ -790,12 +793,12 @@ def test_more_than_30_sub_hubs_say_how_many_more_and_how_to_find_them(
     theirs = get(conn, carol, ref)
     assert len([ln for ln in mine.splitlines() if " hub " in ln and ln[0] == "-"]) == 30
     assert (
-        f"... 8 more sub-hubs; find them with search(query=..., kind='hub', hub='{ref}')"
-        in mine
+        "... 8 more sub-hubs; find them with"
+        f" {call_text('search', q='...', t='hub', hub=ref)}" in mine
     )
     assert (
-        f"... 3 more sub-hubs; find them with search(query=..., kind='hub', hub='{ref}')"
-        in theirs
+        "... 3 more sub-hubs; find them with"
+        f" {call_text('search', q='...', t='hub', hub=ref)}" in theirs
     )
     assert "Private" not in theirs
 
@@ -832,7 +835,9 @@ def _parts(
         out.append(
             (answer, block.group("text"), int(part[1]), int(part[2]), int(part[3]))
         )
-        step = re.search(r"next part: get\(ref='([^']+)'\)", answer)
+        step = re.search(
+            r'next part: get \{"path": "reticula/get", "ref": "([^"]+)"', answer
+        )
         if not step:
             assert "the last part" in answer
             return out
@@ -870,7 +875,7 @@ def test_a_slice_ends_at_a_line_break_when_one_is_near(conn, make_account):
     note = _long_note(conn, alice, text)
     first = get(conn, alice, note["address"])
     assert f"characters 1 to 7901 of {len(text)}" in first
-    assert f"get(ref='{render.short_ref(note['address'])}+7901')" in first
+    assert call_text("get", ref=f"{render.short_ref(note['address'])}+7901") in first
 
 
 def test_a_slice_ends_at_a_space_when_there_is_no_line_break(conn, make_account):

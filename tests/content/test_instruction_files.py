@@ -1,36 +1,17 @@
 """Acceptance line 5: the shipped instruction files are short and only name
-tools and parameters that exist in the frozen tool list."""
+calls that the dispatcher accepts."""
 
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
 
 from reticula_mcp.content import bootstrap
+from reticula_mcp.dispatch import Bound, build_registry
+from reticula_mcp.dispatch.skills import example_calls
 
-CONTRACT = json.loads(
-    (Path(__file__).parents[1] / "contract" / "tools.json").read_text(encoding="utf-8")
-)
 INSTRUCTIONS_DIR = (
     Path(__file__).parents[2] / "src" / "reticula_mcp" / "content" / "instructions"
 )
-SPAN = re.compile(r"`([^`\n]+)`")
-CALL = re.compile(r"^(\w+)\((.*)\)$")
-
-
-def _argument_names(inner: str) -> list[str]:
-    """Names in ``a, b=1, c="x, y"``; placeholders and values are skipped."""
-    inner = re.sub(r'"[^"]*"', "S", inner)
-    inner = re.sub(r"<[^>]*>", "X", inner)
-    inner = re.sub(r"\[[^\]]*\]", "L", inner)
-    names = []
-    for token in inner.split(","):
-        token = token.strip()
-        if token in ("", "..."):
-            continue
-        names.append(token.split("=")[0].strip())
-    return names
 
 
 def test_there_is_a_starter_and_a_few_how_tos():
@@ -51,19 +32,13 @@ def test_every_instruction_file_is_under_80_lines():
         assert lines[0].startswith("# "), f"{path.name} needs a '# Title' first line"
 
 
-def test_instructions_only_mention_tools_and_parameters_that_exist():
+def test_instructions_only_name_calls_that_the_dispatcher_accepts():
+    registry = build_registry()
     checked = 0
     for item in bootstrap.shipped_instructions():
-        for span in SPAN.findall(item.text):
-            call = CALL.match(span)
-            if not call:
-                continue
-            name, inner = call.groups()
-            assert name in CONTRACT, f"{item.slug}: unknown tool {name!r} in `{span}`"
-            for arg in _argument_names(inner):
-                assert arg in CONTRACT[name]["properties"], (
-                    f"{item.slug}: `{span}` uses {arg!r}, not a parameter of {name}"
-                )
+        for tool, arguments in example_calls(item.text):
+            found = registry.resolve(tool, arguments)
+            assert isinstance(found, Bound), f"{item.slug}: {arguments}"
             checked += 1
     assert checked >= 12
 

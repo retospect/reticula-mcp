@@ -11,6 +11,7 @@ import re
 
 from reticula_mcp import handle_words
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.content import people
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import BAD_INPUT, NOT_FOUND, ReticulaError
@@ -63,14 +64,14 @@ def _checked_kind(conn: Conn, viewer: Account, kind: str | None) -> str | None:
         raise ReticulaError(
             BAD_INPUT,
             f"no note of kind {render.quote(kind, 40)} that you can read",
-            hint="kind is one of: " + ", ".join(render.KINDS) + " (or leave it out)",
+            hint="`t` is one of: " + ", ".join(render.KINDS) + " (or leave it out)",
         )
     return kind
 
 
 NEXT_GET = (
-    "next: get(ref) reads one in full (ref = the short id at the line start);"
-    ' get(ref="<id> <id> <id>") reads several at once'
+    f"next: {call('get', ref='<id>')} reads one in full (the id is at the line"
+    f" start); {call('get', ref='<id> <id> <id>')} reads several at once"
 )
 
 
@@ -200,7 +201,7 @@ def _listing(
     if not ids:
         return (
             f"list {what}: nothing that you can read.\n"
-            "next: drop kind or hub, or search with words"
+            "next: drop `t` or `hub`, or search with words"
         )
     order = "your own first, then newest" if kind == "hub" else "newest first"
     lines = [
@@ -213,7 +214,7 @@ def _listing(
         if limit < MAX_LIMIT:
             ways.insert(0, f"raise limit (at most {MAX_LIMIT})")
         if hub is None:
-            ways.append("list one hub with search(query='', hub=<hub>)")
+            ways.append(f"list one hub with {call('search', q='', hub='<hub>')}")
         lines.append(f"... {total - len(ids)} more: " + ", or ".join(ways))
     lines.append(NEXT_GET)
     return "\n".join(lines)
@@ -256,7 +257,7 @@ def search(
         if (hub and hub.strip()) or (since and since.strip()) or include_superseded:
             raise ReticulaError(
                 BAD_INPUT,
-                "kind='person' lists accounts; it takes no hub, since or"
+                '"t": "person" lists accounts; it takes no hub, since or'
                 " include_superseded",
             )
         return people.list_people(conn, viewer, q, limit)
@@ -285,9 +286,10 @@ def search(
         if kind is None and hub_node_id is None:
             raise ReticulaError(
                 BAD_INPUT,
-                "query is empty",
-                hint="search(query='words'); without words, name a kind or a hub"
-                " to list: search(query='', kind='hub') lists the hubs you can read",
+                "`q` is empty",
+                hint=f"{call('search', q='words')}; without words, name a kind or a"
+                f" hub to list: {call('search', q='', t='hub')} lists the hubs you"
+                " can read",
             )
         return _listing(
             conn,
@@ -317,15 +319,16 @@ def search(
             lines = [f"{scope}: no results. {data}"]
             lines.extend(_weak_lines(conn, viewer, found.weak))
             lines.append(
-                "next: try fewer or different words, drop kind/hub, or"
-                " include_superseded=true; get(ref) reads one of those above"
+                "next: try fewer or different words, drop `t` or `hub`, or add"
+                f' "include_superseded": true; {call("get", ref="<id>")} reads one'
+                " of those above"
             )
             return "\n".join(lines)
         return (
             f"{scope}: no results.\n"
             + (f"{keywords_only}\n" if keywords_only else "")
-            + "next: try fewer or different words, drop kind/hub, or"
-            " include_superseded=true"
+            + "next: try fewer or different words, drop `t` or `hub`, or add"
+            ' "include_superseded": true'
         )
     if hits:
         results = "1 result" if len(hits) == 1 else f"{len(hits)} results"

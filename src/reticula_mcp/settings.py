@@ -24,10 +24,13 @@ from dataclasses import dataclass
 
 from reticula_mcp import connection
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import BAD_INPUT, ReticulaError
 
 REF = "settings"
+
+_PEOPLE = call("search", q="", t="person")
 
 
 @dataclass(frozen=True)
@@ -61,10 +64,10 @@ SETTINGS = (
         "account",
         ("yes", "no"),
         {
-            "yes": 'search(kind="person") shows this account\'s handle to other'
-            " people on this instance",
-            "no": 'search(kind="person") leaves this account out; others can still'
-            " share with it by its exact handle",
+            "yes": f"a search for people ({_PEOPLE}) shows this account's handle to"
+            " other people on this instance",
+            "no": f"a search for people ({_PEOPLE}) leaves this account out; others"
+            " can still share with it by its exact handle",
         },
         # a new account is unlisted; 0304 kept every older account listed
         default="no",
@@ -135,14 +138,14 @@ def _parse(text: str) -> list[tuple[Setting, str]]:
                 BAD_INPUT,
                 f"cannot read {line.strip()[:60]!r} as a setting; the settings are"
                 f" {_choices()}",
-                hint='edit(ref="settings", text="word handles: on")',
+                hint=call("edit", ref="settings", text="word handles: on"),
             )
         changes.append((setting, wanted))
     if not changes:
         raise ReticulaError(
             BAD_INPUT,
             f"no setting given; the settings are {_choices()}",
-            hint='edit(ref="settings", text="word handles: on")',
+            hint=call("edit", ref="settings", text="word handles: on"),
         )
     return changes
 
@@ -186,5 +189,6 @@ def lines(conn: Conn, viewer: Account) -> list[str]:
     first = SETTINGS[0]
     now = value(conn, viewer, first.name)
     flip = next(v for v in first.values if v != now)
-    out.append(f'change one with edit(ref="settings", text="{first.name}: {flip}")')
+    change = call("edit", ref="settings", text=f"{first.name}: {flip}")
+    out.append(f"change one with {change}")
     return out

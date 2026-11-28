@@ -17,9 +17,11 @@ from reticula_mcp.db import connect
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.search.handlers import get, search
 from tests.auth_support import Assistant, run_mcp, start_live
+from tests.helpers import as_call
 
 POINTER = re.compile(
-    r'^First time on this connection: read the instruction get\(ref="([0-9a-f-]{8})"\)'
+    r"^First time on this connection: read the instruction"
+    r' get \{"path": "reticula/get", "ref": "([0-9a-f-]{8})"\}'
     r" and follow it once\.$",
     re.M,
 )
@@ -113,7 +115,7 @@ def test_through_the_server_a_sign_in_and_a_minted_token(fresh_db_url: str) -> N
         conn.commit()
 
     async def call_start(session, init):
-        result = await session.call_tool("start", {})
+        result = await session.call_tool(*as_call("start", {}))
         return result.content[0].text
 
     with start_live(fresh_db_url) as live:

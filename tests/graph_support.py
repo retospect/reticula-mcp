@@ -121,7 +121,7 @@ def accept(conn: Conn, person: Account, hub: str, mode: str = "read") -> str:
     )
 
 
-_CONFIRM_CALL = re.compile(r'delete\(ref="([^"]+:yes-[0-9a-f]{4})"\)')
+_CONFIRM_CALL = re.compile(r'"ref": "([^"]+:yes-[0-9a-f]{4})"\}')
 
 
 def confirm_ref(first_answer: str) -> str:
