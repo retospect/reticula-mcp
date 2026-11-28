@@ -20,6 +20,30 @@
    "openWorldHint": false
   }
  },
+ "search": {
+  "schema": {
+   "type": "object",
+   "properties": {
+    "q": {
+     "type": "string"
+    },
+    "t": {
+     "type": "string"
+    },
+    "calls": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    }
+   },
+   "additionalProperties": true
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
  "create": {
   "schema": {
    "type": "object",

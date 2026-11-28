@@ -63,10 +63,12 @@ def as_call(
     action: str, args: dict[str, Any] | None = None
 ) -> tuple[str, dict[str, Any]]:
     """A handler by its name and arguments, as the call an assistant sends for
-    it: the tool and its arguments, ``path`` first. ``profile`` with a handle
-    is the action ``rename``."""
+    it: the tool and its arguments, ``path`` first. The search is a tool of
+    its own and takes no path. ``profile`` with a handle is the action
+    ``rename``."""
     args = {_SHORT.get(k, k): v for k, v in (args or {}).items()}
     if action == "profile" and "handle" in args:
         action = "rename"
-    path = calls.SEARCH if action == calls.SEARCH else f"reticula/{action}"
-    return calls.TOOLS[action], {"path": path, **args}
+    if action == calls.SEARCH:
+        return calls.TOOLS[action], args
+    return calls.TOOLS[action], {"path": f"reticula/{action}", **args}

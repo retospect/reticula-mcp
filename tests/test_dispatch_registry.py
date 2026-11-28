@@ -2,27 +2,29 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 
 from reticula_mcp.dispatch import (
     CREATE,
     DESTROY,
-    READ,
+    GET,
     Bound,
-    Call,
+    DispatchError,
     Help,
     Plugin,
     Registry,
+    Tool,
     action,
     lenient,
     searches,
+    standard_tools,
 )
+from reticula_mcp.dispatch import registry as registry_module
 from reticula_mcp.dispatch.docs import parse
 from reticula_mcp.dispatch.registry import MAX_CALLS, label, repaired, report
-from reticula_mcp.dispatch.skills import Skills, example_calls
-from reticula_mcp.errors import ReticulaError
+from reticula_mcp.dispatch.skills import example_calls
 
 CALLS: list[tuple[str, dict]] = []
 
@@ -30,8 +32,8 @@ CALLS: list[tuple[str, dict]] = []
 class Flipper(Plugin):
     """Flips things over, for the tests."""
 
-    @action(READ)
-    def look(self, call: Call, *, thing: str, times: int = 1) -> str:
+    @action(GET)
+    def look(self, call: Any, *, thing: str, times: int = 1) -> str:
         """Look at a thing.
 
         Args:
@@ -51,7 +53,7 @@ class Flipper(Plugin):
     @action(CREATE, kinds=["coin"])
     def flip(
         self,
-        call: Call,
+        call: Any,
         *,
         side: Literal["heads", "tails"],
         tags: list[str] | None = None,
@@ -72,12 +74,12 @@ class Flipper(Plugin):
         return side
 
     @action(DESTROY)
-    def smash(self, call: Call) -> str:
+    def smash(self, call: Any) -> str:
         """Smash the coin."""
         CALLS.append(("smash", {}))
         return "gone"
 
-    def internal(self, call: Call) -> str:
+    def internal(self, call: Any) -> str:
         return "never published"
 
     def _helper(self) -> str:
@@ -94,11 +96,11 @@ def registry() -> Registry:
 
 def run(found: Help | Bound) -> str:
     assert isinstance(found, Bound)
-    return found.run(None, None)
+    return found.run(None)
 
 
-def refused(registry: Registry, tool: str, arguments: dict) -> ReticulaError:
-    with pytest.raises(ReticulaError) as caught:
+def refused(registry: Registry, tool: str, arguments: dict) -> DispatchError:
+    with pytest.raises(DispatchError) as caught:
         registry.resolve(tool, arguments)
     assert CALLS == []  # a refused call reaches no function
     return caught.value
@@ -219,19 +221,21 @@ def test_what_cannot_be_an_action_is_refused_when_it_is_registered():
         Registry().register("bad", cls)
 
     with pytest.raises(TypeError, match="'path'"):
-        register(action(READ)(lambda self, call, *, path: ""))
+        register(action(GET)(lambda self, call, *, path: ""))
     with pytest.raises(TypeError, match="'calls'"):
-        register(action(READ)(lambda self, call, *, calls: ""))
+        register(action(GET)(lambda self, call, *, calls: ""))
     with pytest.raises(TypeError, match="type hint"):
-        register(action(READ)(lambda self, call, *, thing: ""))
+        register(action(GET)(lambda self, call, *, thing: ""))
     with pytest.raises(TypeError, match="named parameter"):
-        register(action(READ)(lambda self, call, **rest: ""))
+        register(action(GET)(lambda self, call, **rest: ""))
     with pytest.raises(TypeError, match="call context"):
-        register(action(READ)(lambda self: ""))
-    with pytest.raises(ValueError, match="risk level"):
-        action("write")
+        register(action(GET)(lambda self: ""))
+    with pytest.raises(TypeError, match="name of a tool"):
+        action(None)
+    with pytest.raises(ValueError, match="takes no action"):
+        action("search")
     with pytest.raises(TypeError, match="list of kind names"):
-        action(READ, kinds="coin")
+        action(GET, kinds="coin")
 
     registry = Registry()
     registry.register("flipper", Flipper)
@@ -247,8 +251,8 @@ def test_an_action_that_returns_no_text_fails(registry):
     class Odd(Plugin):
         """Odd."""
 
-        @action(READ)
-        def go(self, call: Call) -> str:
+        @action(GET)
+        def go(self, call: Any) -> str:
             """Go."""
             return 5  # type: ignore[return-value]
 
@@ -302,6 +306,14 @@ def test_example_calls_are_found_by_their_one_shape():
         list(example_calls('get {"path": "a/b",}'))
     with pytest.raises(ValueError, match="no path"):
         list(example_calls('get {"q": "x"}'))
+    # a search takes none
+    assert list(example_calls('Then search {"q": "x", "t": "coin"}.')) == [
+        ("search", {"q": "x", "t": "coin"})
+    ]
+    # a host's own tools are looked for when it names them
+    assert list(example_calls('get {"q": 1} read {"path": "a/b"}', ("read",))) == [
+        ("read", {"path": "a/b"})
+    ]
     # several calls in one are an example each
     assert list(
         example_calls('create {"calls": [{"path": "a/b"}, {"path": "a/c"}]}')
@@ -346,10 +358,37 @@ def test_several_calls_in_one_are_taken_apart(registry):
     ],
 )
 def test_a_list_of_calls_that_is_not_one_is_refused_whole(registry, arguments):
-    with pytest.raises(ReticulaError) as caught:
+    with pytest.raises(DispatchError) as caught:
         registry.batch(arguments)
     assert caught.value.code == "BadInput"
     assert CALLS == []
+
+
+def test_a_refused_list_of_calls_shows_the_form_of_its_tool(registry):
+    mixed = {"calls": [{"path": "flipper/look"}], "thing": "coin"}
+    with pytest.raises(DispatchError) as caught:
+        registry.batch(mixed, "get")
+    assert caught.value.message == (
+        '"calls" stands alone: each call inside it has its own "path" and arguments'
+    )
+    assert caught.value.hint == '{"calls": [{"path": "<package>/<action>", ...}, ...]}'
+    # a search has no path, and the refusal of a list of searches names none
+    not_lists: tuple[dict[str, Any], ...] = (
+        {"calls": [{"q": "coin"}], "q": "cup"},
+        {"calls": []},
+        {"calls": {"q": "coin"}},
+        {"calls": '[{"q": "coin" "t": "cup"}]'},
+    )
+    for arguments in not_lists:
+        with pytest.raises(DispatchError) as caught:
+            registry.batch(arguments, "search")
+        assert "path" not in caught.value.render(), arguments
+        assert caught.value.hint == '{"calls": [{"q": "<words>", ...}, ...]}'
+    with pytest.raises(DispatchError) as caught:
+        registry.batch({"calls": [{"q": "coin"}], "q": "cup"}, "search")
+    assert caught.value.message == (
+        '"calls" stands alone: each call inside it has its own "q" and arguments'
+    )
 
 
 def test_the_limit_of_calls_in_one_is_allowed(registry):
@@ -365,6 +404,9 @@ def test_a_call_inside_a_list_cannot_hold_a_list(registry):
 def test_the_answers_of_several_calls_are_reported_together():
     assert label({"path": " flipper/look "}) == "flipper/look"
     assert label({"thing": "coin"}) == label({"path": 5}) == "(no path)"
+    # the search tool takes no path: its calls are called the search
+    assert label({"q": "coin"}, "search") == "search"
+    assert label({"q": "coin"}, "get") == "(no path)"
     assert report([("a/b", "one"), ("a/c", "two\nlines")]) == (
         "2 calls, each on its own: 2 ok.\n\n[1] a/b\none\n\n[2] a/c\ntwo\nlines"
     )
@@ -389,7 +431,7 @@ class Coins(Plugin):
     """Coins."""
 
     @searches(kinds=["coin", "medal"])
-    def find(self, call: Call, *, q: str, year: int | None = None) -> str:
+    def find(self, call: Any, *, q: str, year: int | None = None) -> str:
         """Find coins.
 
         Args:
@@ -399,8 +441,8 @@ class Coins(Plugin):
         CALLS.append(("coins", {"q": q, "year": year}))
         return f"coins for {q}"
 
-    @action(READ)
-    def look(self, call: Call) -> str:
+    @action(GET)
+    def look(self, call: Any) -> str:
         """Look."""
         return "looked"
 
@@ -409,7 +451,7 @@ class Drawer(Plugin):
     """Everything else."""
 
     @searches()
-    def find(self, call: Call, *, q: str, t: str | None = None, n: int = 3) -> str:
+    def find(self, call: Any, *, q: str, t: str | None = None, n: int = 3) -> str:
         """Find anything.
 
         Args:
@@ -431,11 +473,9 @@ def shelves() -> Registry:
 
 
 def test_a_search_with_a_kind_goes_to_the_package_that_finds_it(shelves):
-    assert run(shelves.resolve("get", {"path": "search", "t": "coin", "q": "x"})) == (
-        "coins for x"
-    )
+    assert run(shelves.resolve("search", {"t": "coin", "q": "x"})) == ("coins for x")
     # a kind nobody names goes to the package that takes any, which is told it
-    run(shelves.resolve("get", {"path": "search", "t": " Stamp ", "q": "x"}))
+    run(shelves.resolve("search", {"t": " Stamp ", "q": "x"}))
     assert CALLS == [
         ("coins", {"q": "x", "year": None}),
         ("drawer", {"q": "x", "t": " Stamp ", "n": 3}),
@@ -443,34 +483,64 @@ def test_a_search_with_a_kind_goes_to_the_package_that_finds_it(shelves):
 
 
 def test_a_search_without_a_kind_asks_every_package_that_takes_the_arguments(shelves):
-    answer = run(shelves.resolve("get", {"path": "search", "q": "silver"}))
+    answer = run(shelves.resolve("search", {"q": "silver"}))
     # the package that takes any kind first, each under its name
     assert answer == "[drawer]\nthings for silver\n\n[coins]\ncoins for silver"
     CALLS.clear()
     # `year` is only the coins' and `n` only the drawer's
-    assert run(shelves.resolve("get", {"path": "search", "q": "s", "year": 1921})) == (
-        "coins for s"
-    )
-    assert run(shelves.resolve("get", {"path": "search", "q": "s", "n": 1})) == (
-        "things for s"
-    )
+    assert run(shelves.resolve("search", {"q": "s", "year": 1921})) == ("coins for s")
+    assert run(shelves.resolve("search", {"q": "s", "n": 1})) == ("things for s")
     assert [name for name, _ in CALLS] == ["coins", "drawer"]
 
 
 def test_a_search_nobody_can_take_is_refused_with_a_signature(shelves):
-    err = refused(shelves, "get", {"path": "search", "query": "silver"})
+    err = refused(shelves, "search", {"query": "silver"})
     assert err.code == "BadInput" and "unknown argument `query`" in err.message
     assert err.hint.startswith("search(q, t=null, n=3)")
     # with a kind, the refusal is that package's
-    err = refused(shelves, "get", {"path": "search", "t": "coin", "q": "s", "n": 1})
+    err = refused(shelves, "search", {"t": "coin", "q": "s", "n": 1})
     assert "unknown argument `n`" in err.message
     assert err.hint.startswith("search(q, year=null)")
     # one kind per call
-    err = refused(shelves, "get", {"path": "search", "t": ["coin", "medal"], "q": "s"})
-    assert "one kind" in err.message and '"calls"' in (err.hint or "")
-    for tool in ("create", "destroy", "share"):
-        err = refused(shelves, tool, {"path": "search", "q": "s"})
-        assert "goes through the `get` tool" in err.message
+    err = refused(shelves, "search", {"t": ["coin", "medal"], "q": "s"})
+    assert "one kind" in err.message
+    # the hint names the call to send, with kinds that are found here
+    assert err.hint == (
+        'for several kinds send several calls: search {"calls":'
+        ' [{"q": "<words>", "t": "coin"}, {"q": "<words>", "t": "medal"}]}'
+    )
+    hinted = list(shelves.example_calls(err.hint))
+    assert [tool for tool, _ in hinted] == ["search", "search"]
+    for tool, arguments in hinted:
+        assert isinstance(shelves.resolve(tool, arguments), Bound)
+
+
+def test_the_search_is_a_tool_of_its_own_and_takes_no_path(shelves):
+    # one way to search: as a path of another tool it is refused, and the
+    # refusal names the call to send
+    for tool in ("get", "create", "destroy", "share"):
+        err = refused(shelves, tool, {"path": "search", "q": "s", "t": "coin"})
+        assert err.code == "BadInput" and "a tool of its own" in err.message
+        assert err.hint == 'nothing was done; send search {"q": "s", "t": "coin"}'
+    # the one use of a path on the search tool is help
+    assert isinstance(shelves.resolve("search", {"path": "?"}), Help)
+    assert isinstance(shelves.resolve("search", {"path": "search?"}), Help)
+    assert isinstance(shelves.resolve("search", {"path": " coins/look? "}), Help)
+    # any other is refused, and the refusal names the search to send
+    for path in ("search", "", "  ", "coins", "coins/nothing", "a/b/c", 5):
+        err = refused(shelves, "search", {"path": path, "t": "coin", "q": "x"})
+        assert err.code == "BadInput", path
+        assert err.message == "the `search` tool takes no path", path
+        assert err.hint == 'nothing was done; send search {"t": "coin", "q": "x"}'
+        ((tool, arguments),) = shelves.example_calls(err.hint)
+        assert isinstance(shelves.resolve(tool, arguments), Bound)
+    err = refused(shelves, "search", {"path": "search"})
+    assert err.hint == 'nothing was done; send search {"q": "<words>"}'
+    # but for an action's path, which is told the tool it goes through
+    err = refused(shelves, "search", {"path": "coins/look"})
+    assert "goes through the `get` tool, not `search`" in err.message
+    with pytest.raises(ValueError, match="no tool 'read'"):
+        shelves.resolve("read", {"path": "coins/look"})
 
 
 def test_a_kind_nobody_finds(registry):
@@ -478,14 +548,14 @@ def test_a_kind_nobody_finds(registry):
         """Only coins."""
 
         @searches(kinds=["coin"])
-        def find(self, call: Call, *, q: str) -> str:
+        def find(self, call: Any, *, q: str) -> str:
             """Find."""
             return q
 
-    err = refused(registry, "get", {"path": "search", "q": "x"})
+    err = refused(registry, "search", {"q": "x"})
     assert err.code == "NotFound"  # the flipper has no search
     registry.register("only", Only)
-    err = refused(registry, "get", {"path": "search", "t": "stamp", "q": "x"})
+    err = refused(registry, "search", {"t": "stamp", "q": "x"})
     assert err.code == "NotFound" and err.hint == "kinds: coin"
 
 
@@ -495,19 +565,19 @@ def test_a_search_is_no_path_of_its_package(shelves):
     assert (
         refused(shelves, "get", {"path": "coins/search", "q": "x"}).code == "NotFound"
     )
-    with pytest.raises(ValueError, match="path of the search"):
+    with pytest.raises(ValueError, match="is the search, not a package"):
         Registry().register("search", Coins)
 
     class Twice(Plugin):
         """Two searches."""
 
         @searches()
-        def one(self, call: Call, *, q: str) -> str:
+        def one(self, call: Any, *, q: str) -> str:
             """One."""
             return q
 
         @searches()
-        def two(self, call: Call, *, q: str) -> str:
+        def two(self, call: Any, *, q: str) -> str:
             """Two."""
             return q
 
@@ -523,9 +593,32 @@ def test_help_for_the_search(shelves):
         assert isinstance(found, Help)
         return found.text
 
-    assert 'Search: the path "search" searches all of them' in ask("?")
+    assert 'Search: the `search` tool searches all of them, search {"q":' in ask("?")
+    assert "`search` takes no path." in ask("?")
     text = ask("search?")
-    assert text.startswith("search (tool: get): one search over everything installed.")
+    assert text.startswith(
+        "search (a tool of its own, it takes no path): one search over everything"
+        " installed."
+    )
+    assert (
+        'For several kinds send several calls: search {"calls":'
+        ' [{"q": "<words>", "t": "coin"}, {"q": "<words>", "t": "medal"}]}'
+    ) in text
+    # every call the help shows is one the search takes
+    for shown in (text, ask("?")):
+        found = list(shelves.example_calls(shown))
+        assert found and {tool for tool, _ in found} == {"search"}
+        for tool, arguments in found:
+            assert isinstance(shelves.resolve(tool, arguments), Bound)
+    # where no package names a kind, the kinds are blanks to fill
+    plain = Registry()
+    plain.register("drawer", Drawer)
+    blank = plain.resolve("get", {"path": "search?"})
+    assert isinstance(blank, Help)
+    assert (
+        'search {"calls": [{"q": "<words>", "t": "<kind>"},'
+        ' {"q": "<words>", "t": "<another kind>"}]}'
+    ) in blank.text
     assert "Kinds: coin, medal (coins); any other (drawer)" in text
     assert "[drawer] Find anything." in text and "[coins] Find coins." in text
     assert "- year (integer; default null): The year struck, e.g. 1921." in text
@@ -536,7 +629,7 @@ def test_help_for_the_search(shelves):
         "Kinds: coin, medal (coins); any other (drawer)",
         'search/t for drawer (string; default null): The kind, e.g. "stamp".',
     ]
-    assert 'found through the path "search": coin, medal' in ask("coins/?")
+    assert "found through the `search` tool: coin, medal" in ask("coins/?")
     assert refused(shelves, "get", {"path": "search/colour?"}).code == "NotFound"
     assert CALLS == []
 
@@ -642,13 +735,12 @@ def with_skills(tmp_path, files: dict[str, str]) -> Registry:
         def skills_dir(cls):
             return tmp_path
 
-        @action(READ)
-        def look(self, call: Call, *, thing: str) -> str:
+        @action(GET)
+        def look(self, call: Any, *, thing: str) -> str:
             """Look."""
             return thing
 
     found = Registry()
-    found.register("skill", Skills)
     found.register("shelf", Shelf)
     return found
 
@@ -671,13 +763,17 @@ def test_a_plugins_skills_are_listed_read_and_found(tmp_path):
     listed = ask(path="skill/list")
     assert "- dust-the-shelf (shelf): Dust the shelf" in listed
     assert ask(path="skill/get", name="dust-the-shelf").startswith("# Dust the shelf")
-    with pytest.raises(ReticulaError) as caught:
+    with pytest.raises(DispatchError) as caught:
         ask(path="skill/get", name="nope")
     assert caught.value.code == "NotFound"
     # found through the one search, by the kind or with everything else
-    assert ask(path="search", t="skill", q="dust").startswith("- dust-the-shelf")
-    assert "No skill matches" in ask(path="search", t="skill", q="zzz")
-    assert ask(path="search", q="dust").startswith("- dust-the-shelf")
+
+    def search(**arguments) -> str:
+        return run(registry.resolve("search", arguments))
+
+    assert search(t="skill", q="dust").startswith("- dust-the-shelf")
+    assert "No skill matches" in search(t="skill", q="zzz")
+    assert search(q="dust").startswith("- dust-the-shelf")
     # the help of an action names the skills whose calls use it
     assert "Skills that use it: dust-the-shelf" in registry.help("shelf/look")
     assert "skills: dust-the-shelf, plain" in registry.help("shelf")
@@ -703,3 +799,122 @@ def test_two_plugins_cannot_ship_a_skill_of_one_name(tmp_path):
 
     with pytest.raises(ValueError, match="'same' exists already"):
         registry.register("other", Other)
+
+
+# --- the tools are the host's -------------------------------------------------
+
+
+def test_the_standard_tools_and_the_search():
+    registry = Registry()
+    assert list(registry.tools) == ["get", "create", "destroy", "share", "search"]
+    assert [t.name for t in registry.host_tools] == [
+        "get",
+        "create",
+        "destroy",
+        "share",
+    ]
+    marks = {t.name: (t.writes, t.destructive) for t in registry.tools.values()}
+    assert marks == {
+        "get": (False, False), "create": (True, False), "destroy": (True, True),
+        "share": (True, True), "search": (False, False),
+    }  # fmt: skip
+    assert registry.read_tool == "get"
+    assert all(t.description for t in registry.tools.values())
+    # a host says a tool in its own words, by its name
+    told = standard_tools({"get": "Read the shelf."})
+    assert told[0] == Tool("get", "Read the shelf.", writes=False)
+    assert Registry(told, search="Search the shelf.").tools["search"].description == (
+        "Search the shelf."
+    )
+    with pytest.raises(ValueError, match="not a standard tool: read"):
+        standard_tools({"read": "x"})
+
+
+def test_a_host_names_its_own_tools():
+    class Notes(Plugin):
+        """Notes."""
+
+        @action("read")
+        def show(self, call: Any) -> str:
+            """Show."""
+            return "shown"
+
+        @action("write")
+        def add(self, call: Any, *, text: str) -> str:
+            """Add."""
+            return text
+
+    tools = [Tool("write", "Writes."), Tool("read", "Reads.", writes=False)]
+    registry = Registry(tools)
+    registry.register("notes", Notes)
+    assert list(registry.tools) == ["write", "read", "search"]
+    assert run(registry.resolve("read", {"path": "notes/show"})) == "shown"
+    bound = registry.resolve("write", {"path": "notes/add", "text": "x"})
+    assert isinstance(bound, Bound) and bound.tool.writes
+    err = refused(registry, "read", {"path": "notes/add", "text": "x"})
+    assert "goes through the `write` tool, not `read`" in err.message
+    assert "Tools: `write` (writes), `read` (reads)." in registry.help("")
+    # the skills are read through the first tool that only reads, and say so
+    assert registry.read_tool == "read"
+    assert registry.action("skill", "list").tool == "read"
+    assert 'Example: read {"path": "skill/get", "name"' in registry.help("skill/get")
+    assert list(registry.example_calls('read {"path": "notes/show"} get {"x": 1}')) == [
+        ("read", {"path": "notes/show"})
+    ]
+
+
+def test_a_tag_for_a_tool_the_host_does_not_have_stops_the_registration():
+    class Notes(Plugin):
+        """Notes."""
+
+        @action("write")
+        def add(self, call: Any) -> str:
+            """Add."""
+            return ""
+
+    with pytest.raises(ValueError) as caught:
+        Registry().register("notes", Notes)
+    assert str(caught.value) == (
+        "notes/add is tagged for the tool 'write', which this host does not have;"
+        " its tools are get, create, destroy, share"
+    )
+
+
+def test_what_a_host_cannot_list():
+    with pytest.raises(ValueError, match="dispatcher's own tool"):
+        Registry([Tool("get", "x", writes=False), Tool("search", "x", writes=False)])
+    with pytest.raises(ValueError, match="listed twice"):
+        Registry([Tool("get", "x", writes=False), Tool("get", "y")])
+    with pytest.raises(ValueError, match="lower case"):
+        Registry([Tool("Get", "x", writes=False)])
+    with pytest.raises(ValueError, match="one tool that only reads"):
+        Registry([Tool("write", "x")])
+
+
+def test_a_plugin_that_cannot_be_loaded_stops_the_start(monkeypatch):
+    class Point:
+        def __init__(self, name: str, loaded: Any) -> None:
+            self.name, self.value, self.loaded = name, f"{name}:Plugin", loaded
+
+        def load(self) -> Any:
+            if isinstance(self.loaded, Exception):
+                raise self.loaded
+            return self.loaded
+
+    def installed(*points: Point):
+        monkeypatch.setattr(registry_module, "entry_points", lambda group: points)
+
+    installed(Point("flipper", Flipper))
+    registry = Registry()
+    registry.load_entry_points("anything")
+    assert "flipper" in registry.packages
+    # one that cannot be imported, and one whose class is not a plugin
+    installed(Point("flipper", Flipper), Point("gone", ImportError("no module x")))
+    with pytest.raises(RuntimeError) as caught:
+        Registry().load_entry_points("anything")
+    assert str(caught.value) == (
+        "the plugin 'gone' (gone:Plugin) cannot be loaded: no module x"
+    )
+    installed(Point("odd", dict))
+    with pytest.raises(RuntimeError, match=r"the plugin 'odd' .* is not a Plugin"):
+        Registry().load_entry_points("anything")

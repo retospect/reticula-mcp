@@ -69,7 +69,8 @@ def test_readme_lists_every_tool_and_every_path_and_no_other():
         for path, declared in actions.items()
         if path != "search" and not path.startswith("skill/")
     }
-    paths["search"] = "get"
+    # the search is a tool of its own: its row names it in both columns
+    paths["search"] = "search"
     assert {name: tool for name, tool in rows if tool} == paths
 
 

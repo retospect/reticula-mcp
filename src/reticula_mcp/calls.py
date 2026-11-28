@@ -2,7 +2,8 @@
 sends it.
 
 ``call("link", ref="3f9a2c", to="<hub>")`` gives
-``create {"path": "reticula/link", "ref": "3f9a2c", "to": "<hub>"}``. Every
+``create {"path": "reticula/link", "ref": "3f9a2c", "to": "<hub>"}``, and
+``call("search", q="dog")`` gives ``search {"q": "dog"}``. Every
 ``next:`` line and every hint of an error that names a call is written with
 it, so there is one form, the form of the skills and of the help. A value in
 angle brackets is a blank for the assistant to fill.
@@ -25,7 +26,7 @@ TOOLS = {
     "profile": "get",
     "get": "get",
     "access": "get",
-    SEARCH: "get",
+    SEARCH: "search",
     "put": "create",
     "edit": "create",
     "link": "create",
@@ -36,9 +37,11 @@ TOOLS = {
 
 
 def call(action: str, /, **args: Any) -> str:
-    """The call as text: ``<tool> {"path": ..., <arguments>}``."""
-    path = SEARCH if action == SEARCH else f"reticula/{action}"
-    return f"{TOOLS[action]} " + json.dumps({"path": path, **args}, ensure_ascii=False)
+    """The call as text: ``<tool> {"path": ..., <arguments>}``. The search
+    is a tool of its own and takes no path: ``search {<arguments>}``."""
+    if action != SEARCH:
+        args = {"path": f"reticula/{action}", **args}
+    return f"{TOOLS[action]} " + json.dumps(args, ensure_ascii=False)
 
 
 def cut(text: str, limit: int = 100) -> str:

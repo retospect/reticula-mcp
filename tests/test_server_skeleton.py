@@ -88,7 +88,7 @@ def normalise(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_tool_contract_is_frozen(live):
-    # The four tools, their schema without the prose, and their annotations.
+    # The five tools, their schema without the prose, and their annotations.
     # The paths behind them are pinned in tests/contract/actions.json
     # (tests/test_dispatch_docs.py). A deliberate change:
     # uv run python scripts/gen_contract.py

@@ -2,7 +2,7 @@
 
 Use this when the person wants someone else to read or add to a group of notes.
 
-1. Check that the notes belong in a hub of their own. Use `get {"path": "search", "q": "<words>", "t": "hub"}` to find it, or create it with `create {"path": "reticula/put", "t": "hub", "title": "<name>", "text": "<what the hub is for>", "preset": "group"}`.
+1. Check that the notes belong in a hub of their own. Use `search {"q": "<words>", "t": "hub"}` to find it, or create it with `create {"path": "reticula/put", "t": "hub", "title": "<name>", "text": "<what the hub is for>", "preset": "group"}`.
 2. Ask the person for the other account's handle (`@name`) or person ID. Handles are unique on this instance. Accounts on other instances cannot be added yet. If the person does not know the handle, the instruction "How to find a person" says how to look it up.
 3. Run `share {"path": "reticula/share", "hub": "<hub>", "person": "@name", "mode": "add"}`. Use `"mode": "read"` when the other person should only read.
 4. Tell the person what the other account can now see: every note filed in that hub, and in the hubs under it. Notes written with `"private": true` stay hidden.

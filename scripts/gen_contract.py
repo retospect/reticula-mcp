@@ -11,7 +11,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from reticula_mcp.dispatch import TOOLS, build_registry, mcp_tools
+from reticula_mcp import host
+from reticula_mcp.dispatch import mcp_tools
 
 HERE = Path(__file__).resolve().parent.parent / "tests" / "contract"
 
@@ -26,13 +27,17 @@ def plain(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
+    registry = host.build_registry()
     tools = {
-        name: {"schema": plain(mcp_tools.SCHEMA), "annotations": mcp_tools.hints(risk)}
-        for risk, name in TOOLS.items()
+        tool.name: {
+            "schema": plain(mcp_tools.schema(tool, example_path=host.EXAMPLE_PATH)),
+            "annotations": mcp_tools.hints(tool),
+        }
+        for tool in mcp_tools.listed(registry)
     }
     for name, value in (
         ("tools.json", tools),
-        ("actions.json", build_registry().contract()),
+        ("actions.json", registry.contract()),
     ):
         text = json.dumps(value, indent=1, ensure_ascii=False) + "\n"
         (HERE / name).write_text(text, encoding="utf-8")

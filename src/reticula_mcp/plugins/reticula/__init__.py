@@ -2,7 +2,7 @@
 
 Each action is a thin wrapper over a handler of the graph, search or content
 lane, looked up when it is called. The docstrings are what an assistant reads
-(``reticula/<action>?``); see the builder's skill ``write-a-published-method``.
+(``reticula/<action>?``); see ``agent_instructions/write-a-published-method.md``.
 """
 
 from __future__ import annotations
@@ -13,14 +13,14 @@ from reticula_mcp.content import handlers as content_handlers
 from reticula_mcp.dispatch import (
     CREATE,
     DESTROY,
-    READ,
+    GET,
     SHARE,
-    Call,
     Plugin,
     action,
     searches,
 )
 from reticula_mcp.graph import handlers as graph_handlers
+from reticula_mcp.host import Call
 from reticula_mcp.search import handlers as search_handlers
 
 Preset = Literal["group", "moderated", "personal"]
@@ -29,7 +29,7 @@ Preset = Literal["group", "moderated", "personal"]
 class Reticula(Plugin):
     """Notes and hubs: the person's long-term memory, and the hubs they share."""
 
-    @action(READ)
+    @action(GET)
     def start(self, call: Call) -> str:
         """Begin here in every new conversation: who you are and how to work.
 
@@ -42,7 +42,7 @@ class Reticula(Plugin):
         """
         return content_handlers.start(call.conn, call.viewer)
 
-    @action(READ)
+    @action(GET)
     def profile(self, call: Call) -> str:
         """Show the account: handle, person ID, hubs and settings.
 
@@ -102,7 +102,7 @@ class Reticula(Plugin):
             for `reticula/get`.
 
         Example:
-            get {"path": "search", "q": "labrador exercise", "limit": 5}
+            search {"q": "labrador exercise", "limit": 5}
         """
         return search_handlers.search(
             call.conn,
@@ -115,7 +115,7 @@ class Reticula(Plugin):
             since=since,
         )
 
-    @action(READ)
+    @action(GET)
     def get(self, call: Call, *, ref: str, history: bool = False, hops: int = 1) -> str:
         """Read a note or hub, with its surroundings.
 
@@ -138,7 +138,7 @@ class Reticula(Plugin):
             call.conn, call.viewer, ref=ref, history=history, depth=hops
         )
 
-    @action(READ, kinds=["hub"])
+    @action(GET, kinds=["hub"])
     def access(self, call: Call, *, hub: str) -> str:
         """List who has access to a hub, and in which mode.
 

@@ -88,7 +88,7 @@ def test_1_new_user_goes_from_connector_url_to_a_first_tool_call(live_auth):
         return [t.name for t in tools], result.content[0].text
 
     names, text = run_mcp(live, body["access_token"], work)
-    assert names == ["get", "create", "destroy", "share"]
+    assert names == ["get", "search", "create", "destroy", "share"]
     assert not text.startswith("[error:Forbidden]"), text
 
     # The access token names the new account.

@@ -14,14 +14,14 @@ from pathlib import Path
 import pytest
 
 import reticula_mcp
-from reticula_mcp import calls
+from reticula_mcp import calls, host
 from reticula_mcp.content import handlers as content_handlers
-from reticula_mcp.dispatch import TOOLS, Action, Bound, build_registry, mcp_tools
+from reticula_mcp.dispatch import Action, Bound, Help
 from reticula_mcp.dispatch.skills import example_calls
 from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.search import handlers as search_handlers
 
-REGISTRY = build_registry()
+REGISTRY = host.build_registry()
 # every published method: the actions, and each package's part of the search
 ACTIONS = REGISTRY.actions() + [
     p.search for p in REGISTRY.packages.values() if p.search is not None
@@ -50,7 +50,7 @@ def test_the_shipped_packages_are_installed_through_the_entry_point():
         "share", "start",
     ]  # fmt: skip
     assert sorted(REGISTRY.packages["skill"].actions) == ["get", "list"]
-    # the search is one path; a package has its part of it and no path of its
+    # the search is one tool; a package has its part of it and no path of its
     # own for it. No plugin ships a skill, so the skills are not searched.
     assert [(a.package, a.kinds) for a in REGISTRY.searchers()] == [("reticula", ())]
     assert REGISTRY.skills == {}
@@ -92,8 +92,12 @@ def test_the_example_of_an_action_is_a_call_it_accepts(action):
     found = list(example_calls(action.doc.example))
     assert len(found) == 1, "one example call, as <tool> {json}"
     tool, arguments = found[0]
-    assert tool == action.tool and arguments["path"] == action.path
-    assert next(iter(arguments)) == "path", "the path is written first"
+    assert tool == action.tool
+    if action.search:
+        assert tool == "search" and "path" not in arguments, "a search has no path"
+    else:
+        assert arguments["path"] == action.path
+        assert next(iter(arguments)) == "path", "the path is written first"
     assert isinstance(REGISTRY.resolve(tool, arguments), Bound)
 
 
@@ -101,7 +105,10 @@ def test_the_example_of_an_action_is_a_call_it_accepts(action):
 def test_every_call_in_a_shipped_instruction_is_accepted(file):
     text = file.read_text(encoding="utf-8")
     for tool, arguments in example_calls(text):
-        assert next(iter(arguments)) == "path"
+        if tool == "search":
+            assert "path" not in arguments, "a search has no path"
+        else:
+            assert next(iter(arguments)) == "path"
         assert isinstance(REGISTRY.resolve(tool, arguments), Bound), arguments
     assert not OLD_CALL.search(text), OLD_CALL.search(text)
 
@@ -112,13 +119,27 @@ def test_the_instructions_show_calls():
 
 
 def test_the_texts_a_client_reads_first_show_calls_that_are_accepted():
-    texts = [mcp_tools.INSTRUCTIONS, *mcp_tools.DESCRIPTIONS.values()]
+    texts = [host.INSTRUCTIONS, *host.DESCRIPTIONS.values(), host.SEARCH_DESCRIPTION]
     for text in texts:
         assert not OLD_CALL.search(text)
-    for risk, text in mcp_tools.DESCRIPTIONS.items():
+    assert list(host.DESCRIPTIONS) == ["get", "create", "destroy", "share"]
+    for tool, text in host.DESCRIPTIONS.items():
         # the example of a tool's description goes through that tool
         (example,) = re.findall(r"e\.g\. (\{.*?\})\. End the path", text)
-        assert isinstance(REGISTRY.resolve(TOOLS[risk], json.loads(example)), Bound)
+        assert isinstance(REGISTRY.resolve(tool, json.loads(example)), Bound)
+
+
+def test_the_searches_a_client_reads_first_are_accepted():
+    # the search takes no path: what its description and the instructions
+    # show of it is the arguments alone
+    for text in (host.SEARCH_DESCRIPTION, host.INSTRUCTIONS):
+        shown = [json.loads(found) for found in re.findall(r'\{"q": .*?\}', text)]
+        assert shown, text
+        for arguments in shown:
+            assert isinstance(REGISTRY.resolve("search", arguments), Bound), arguments
+    # the one path the description names is help, which runs nothing
+    assert '{"path": "search?"}' in host.SEARCH_DESCRIPTION
+    assert isinstance(REGISTRY.resolve("search", {"path": "search?"}), Help)
 
 
 def test_a_reply_names_a_call_through_the_tool_of_its_action():
@@ -131,9 +152,7 @@ def test_a_reply_names_a_call_through_the_tool_of_its_action():
     assert calls.call("link", ref="3f9a2c", to="<hub>") == (
         'create {"path": "reticula/link", "ref": "3f9a2c", "to": "<hub>"}'
     )
-    assert calls.call("search", q="é", t="hub") == (
-        'get {"path": "search", "q": "é", "t": "hub"}'
-    )
+    assert calls.call("search", q="é", t="hub") == 'search {"q": "é", "t": "hub"}'
     assert calls.cut("a  b\nc", 100) == "a b c" and calls.cut("abcdef", 4) == "abc…"
 
 

@@ -373,7 +373,7 @@
  },
  "search": {
   "reticula": {
-   "tool": "get",
+   "tool": "search",
    "kinds": [],
    "arguments": {
     "q": {

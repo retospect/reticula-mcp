@@ -42,12 +42,13 @@ from mcp import ClientSession, types
 from mcp.client.streamable_http import streamable_http_client
 
 REDIRECT = "http://127.0.0.1:53682/callback"
-TOOLS = ["get", "create", "destroy", "share"]
-#: what this script calls: the tool each goes through and its path
-CALLS = {
+TOOLS = ["get", "search", "create", "destroy", "share"]
+#: what this script calls: the tool each goes through and its path; the
+#: search is a tool of its own and takes none
+CALLS: dict[str, tuple[str, str | None]] = {
     "start": ("get", "reticula/start"),
     "put": ("create", "reticula/put"),
-    "search": ("get", "search"),
+    "search": ("search", None),
     "get": ("get", "reticula/get"),
     "delete": ("destroy", "reticula/delete"),
 }
@@ -448,12 +449,13 @@ async def call(
     tool, path = CALLS[action]
     result = await session.call_tool(
         tool,
-        {"path": path, **args},
+        {"path": path, **args} if path else args,
         read_timeout_seconds=timedelta(seconds=run.timeout),
     )
     text = "\n".join(c.text for c in result.content if isinstance(c, types.TextContent))
     if not allow_error and (result.isError or text.startswith("[error:")):
-        fail(f"{path}: {text.splitlines()[0] if text else 'error without text'}")
+        name = path or tool
+        fail(f"{name}: {text.splitlines()[0] if text else 'error without text'}")
     return text
 
 

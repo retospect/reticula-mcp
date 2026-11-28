@@ -1,7 +1,11 @@
 """The dispatcher: a path names a package and an action; the call is made by
 reflection.
 
-``resolve(tool, arguments)`` takes what arrived on one of the four tools. The
+The tools are the host's: it hands the registry its list (tags.py), and an
+action is tagged with the name of one of them. A tag that names a tool the
+host does not have stops the start, as does any plugin that cannot be loaded.
+
+``resolve(tool, arguments)`` takes what arrived on one of the tools. The
 reserved key ``path`` says where the call goes; every other key is a flat
 argument of the action. A path that ends in ``?`` is answered with help
 generated from the signatures and docstrings, on any tool, and calls nothing.
@@ -13,16 +17,16 @@ calls for the same tool. ``batch`` takes them apart and ``report`` puts their
 answers together; each is resolved and run as if it had come alone, so no
 action deals with lists of calls.
 
-There is one search, the path ``search``: ``t`` names one kind and the call
-goes to the package that finds that kind; without ``t`` every package is
-asked whose search takes the arguments given. Several kinds are several
-calls. Short argument names (``t``, ``q``) are the only names: there are no
-aliases.
+There is one search, the tool ``search``, which the dispatcher brings itself
+and which takes no path: ``t`` names one kind and the call goes to the
+package that finds that kind; without ``t`` every package is asked whose
+search takes the arguments given. Several kinds are several calls. Short
+argument names (``t``, ``q``) are the only names: there are no aliases.
 
 JSON that arrives as text (a list of calls, a list argument) is read with
 the usual slips repaired (lenient.py), and the answer says what was repaired.
 
-Plugins are found through the Python entry point group ``reticula.plugins``:
+Plugins are found through a Python entry point group that the host names:
 the entry point's name is the package, the first part of the path, and its
 value is the plugin class. The dispatcher reflects the tagged methods and the
 skills itself; a plugin makes no register call.
@@ -32,34 +36,38 @@ from __future__ import annotations
 
 import inspect
 import json
-import logging
 import re
 import typing
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from reticula_mcp.accounts import Account
-from reticula_mcp.db.pool import Conn
 from reticula_mcp.dispatch import lenient
 from reticula_mcp.dispatch import skills as skill_files
 from reticula_mcp.dispatch.docs import Doc, parse
-from reticula_mcp.dispatch.skills import Skill, Skills
-from reticula_mcp.dispatch.tags import READ, TAG_ATTR, TOOLS, Call, Plugin, Tag
-from reticula_mcp.errors import BAD_INPUT, NOT_FOUND, ReticulaError
+from reticula_mcp.dispatch.errors import BAD_INPUT, NOT_FOUND, DispatchError
+from reticula_mcp.dispatch.skills import Skill
+from reticula_mcp.dispatch.tags import (
+    SEARCH,
+    SEARCH_DESCRIPTION,
+    TAG_ATTR,
+    Plugin,
+    Tag,
+    Tool,
+    standard_tools,
+)
 
-log = logging.getLogger("reticula_mcp.dispatch")
-
-GROUP = "reticula.plugins"
+#: the entry point group plugins are found under unless the host names its own
+GROUP = "mcp_dispatch.plugins"
 PATH_KEY = "path"
 CALLS_KEY = "calls"
 #: the keys of a call that are the dispatcher's own, never an action's argument
 RESERVED = (PATH_KEY, CALLS_KEY)
 MAX_CALLS = 20  # in one batch
-SEARCH_PATH = "search"  # the one search; no package may take the name
+SEARCH_PATH = SEARCH  # what the search is called in help; no package may take it
 KIND_KEY = "t"  # the kind a search is for
 SKILL_PACKAGE = "skill"
 
@@ -86,7 +94,7 @@ class Param:
 class Action:
     package: str
     name: str
-    risk: str
+    tool: str  # the name of the tool it is called through
     kinds: tuple[str, ...]
     fn: Callable[..., Any]
     params: tuple[Param, ...]
@@ -96,10 +104,6 @@ class Action:
     @property
     def path(self) -> str:
         return SEARCH_PATH if self.search else f"{self.package}/{self.name}"
-
-    @property
-    def tool(self) -> str:
-        return TOOLS[self.risk]
 
     def signature(self) -> str:
         parts = [
@@ -137,16 +141,23 @@ class Bound:
     #: a search of several packages: the others, asked after this one
     others: tuple[Bound, ...] = ()
 
-    def run(self, conn: Conn, viewer: Account) -> str:
+    @property
+    def tool(self) -> Tool:
+        return self.registry.tools[self.action.tool]
+
+    def run(self, call: Any) -> str:
+        """Make the call. ``call`` is the host's: whatever its actions need
+        about this one call (a connection, who is calling). The dispatcher
+        passes it on as the action's first argument and never looks inside."""
         if not self.others:
-            return self._answer(conn, viewer)
+            return self._answer(call)
         return "\n\n".join(
-            f"[{one.action.package}]\n{one._answer(conn, viewer)}"
+            f"[{one.action.package}]\n{one._answer(call)}"
             for one in (self, *self.others)
         )
 
-    def _answer(self, conn: Conn, viewer: Account) -> str:
-        answer = self.action.fn(Call(conn, viewer, self.registry), **self.params)
+    def _answer(self, call: Any) -> str:
+        answer = self.action.fn(call, **self.params)
         if not isinstance(answer, str):
             raise TypeError(f"{self.action.path} returned {type(answer).__name__}")
         return answer
@@ -207,17 +218,58 @@ def _reflect(package: str, name: str, fn: Callable[..., Any], tag: Tag) -> Actio
             )
         )
     return Action(
-        package, name, tag.risk, tag.kinds, fn, tuple(params), doc, search=tag.search
+        package, name, tag.tool, tag.kinds, fn, tuple(params), doc, search=tag.search
     )
 
 
 class Registry:
-    """The packages installed here, their actions and their skills."""
+    """The host's tools, the packages installed here, their actions and their
+    skills.
 
-    def __init__(self) -> None:
+    ``tools`` is the host's list, in the order a client sees them; left out,
+    the standard set (``standard_tools()``). The ``search`` tool is added to
+    it: ``search`` replaces what a client is told about it. The skill package
+    is registered at once, its two actions under the first tool that only
+    reads.
+    """
+
+    def __init__(
+        self, tools: Sequence[Tool] | None = None, *, search: str | None = None
+    ) -> None:
+        self.tools: dict[str, Tool] = {}
+        for tool in standard_tools() if tools is None else tools:
+            if not _NAME_RE.match(tool.name):
+                raise ValueError(f"a tool name is lower case, a-z 0-9 _ -: {tool!r}")
+            if tool.name == SEARCH:
+                raise ValueError(
+                    f"{SEARCH!r} is the dispatcher's own tool; a host does not"
+                    " list it (its description: Registry(..., search=...))"
+                )
+            if tool.name in self.tools:
+                raise ValueError(f"the tool {tool.name!r} is listed twice")
+            self.tools[tool.name] = tool
+        reading = [t.name for t in self.tools.values() if not t.writes]
+        if not reading:
+            raise ValueError(
+                "a host needs one tool that only reads (Tool(..., writes=False)):"
+                " the skills are read through it"
+            )
+        #: the first tool that only reads
+        self.read_tool = reading[0]
+        self.tools[SEARCH] = Tool(SEARCH, search or SEARCH_DESCRIPTION, writes=False)
         self.packages: dict[str, Package] = {}
         self.skills: dict[str, Skill] = {}
         self._used_by: dict[str, list[str]] | None = None
+        self.register(SKILL_PACKAGE, skill_files.skills_plugin(self.read_tool))
+
+    @property
+    def host_tools(self) -> list[Tool]:
+        """The tools an action can be tagged with: all but the search."""
+        return [t for t in self.tools.values() if t.name != SEARCH]
+
+    def example_calls(self, text: str) -> Iterator[tuple[str, dict[str, Any]]]:
+        """Every ``<tool> {json}`` in a text, for this host's tools."""
+        return skill_files.example_calls(text, tuple(self.tools))
 
     # ------------------------------------------------------------ registration
 
@@ -228,18 +280,23 @@ class Registry:
         if name in self.packages:
             raise ValueError(f"package {name!r} is registered already")
         if name == SEARCH_PATH:
-            raise ValueError(
-                f"{SEARCH_PATH!r} is the path of the search, not a package"
-            )
+            raise ValueError(f"{SEARCH_PATH!r} is the search, not a package")
         if not (isinstance(plugin_cls, type) and issubclass(plugin_cls, Plugin)):
             raise TypeError(f"package {name!r}: {plugin_cls!r} is not a Plugin class")
         plugin = plugin_cls()
+        plugin.registry = self
         actions = {}
         search: Action | None = None
         for attr, member in inspect.getmembers(plugin, callable):
             tag = getattr(member, TAG_ATTR, None)
             if not isinstance(tag, Tag):
                 continue
+            if not tag.search and (tag.tool not in self.tools or tag.tool == SEARCH):
+                raise ValueError(
+                    f"{name}/{attr} is tagged for the tool {tag.tool!r}, which this"
+                    " host does not have; its tools are "
+                    + ", ".join(t.name for t in self.host_tools)
+                )
             if not tag.search:
                 actions[attr] = _reflect(name, attr, member, tag)
             elif search is None:
@@ -261,30 +318,42 @@ class Registry:
         return package
 
     def load_entry_points(self, group: str = GROUP) -> None:
-        """Register every installed plugin. One that fails to load is logged
-        and left out: its paths then answer "not installed here"."""
+        """Register every plugin installed under ``group``. One that cannot be
+        loaded stops the start: a host that came up without it would answer
+        "not installed here" to calls that worked the day before."""
         for ep in sorted(entry_points(group=group), key=lambda e: e.name):
             try:
                 self.register(ep.name, ep.load())
-            except Exception:
-                log.exception("plugin %s (%s) was not loaded", ep.name, ep.value)
+            except Exception as exc:
+                raise RuntimeError(
+                    f"the plugin {ep.name!r} ({ep.value}) cannot be loaded: {exc}"
+                ) from exc
 
     # ------------------------------------------------------------------ lookup
+
+    def shown(self) -> list[Package]:
+        """The packages by name; the skill package only where a plugin ships
+        a skill."""
+        return [
+            p
+            for p in sorted_by_name(self.packages)
+            if p.name != SKILL_PACKAGE or self.skills
+        ]
 
     def package(self, name: str) -> Package:
         found = self.packages.get(name)
         if found is None:
-            raise ReticulaError(
+            raise DispatchError(
                 NOT_FOUND,
                 f"no package {name!r} is installed here",
-                hint="installed: " + ", ".join(sorted(self.packages)),
+                hint="installed: " + ", ".join(p.name for p in self.shown()),
             )
         return found
 
     def action(self, package: str, name: str) -> Action:
         found = self.package(package).actions.get(name)
         if found is None:
-            raise ReticulaError(
+            raise DispatchError(
                 NOT_FOUND,
                 f"{package} has no action {name!r}",
                 hint=f'the path "{package}/?" lists its actions',
@@ -310,7 +379,8 @@ class Registry:
     def contract(self) -> dict[str, Any]:
         """What a caller depends on, as plain data: every path with its tool
         and, in order, its arguments with their JSON schema and default.
-        ``tests/contract/actions.json`` pins it (``scripts/gen_contract.py``)."""
+        A host pins it in a file and regenerates that after a deliberate
+        change."""
 
         def one(action: Action) -> dict[str, Any]:
             return {
@@ -334,8 +404,9 @@ class Registry:
         if self._used_by is None:
             index: dict[str, list[str]] = {}
             for skill in self.skills.values():
-                for _, arguments in skill_files.example_calls(skill.text):
-                    names = index.setdefault(str(arguments[PATH_KEY]), [])
+                for tool, arguments in self.example_calls(skill.text):
+                    used = SEARCH_PATH if tool == SEARCH else arguments[PATH_KEY]
+                    names = index.setdefault(str(used), [])
                     if skill.name not in names:
                         names.append(skill.name)
             self._used_by = index
@@ -343,18 +414,23 @@ class Registry:
 
     # ---------------------------------------------------------------- the call
 
-    def batch(self, arguments: Mapping[str, Any]) -> Batch | None:
+    def batch(self, arguments: Mapping[str, Any], tool: str = "") -> Batch | None:
         """The calls of ``{"calls": [...]}``, each to be resolved as if it had
         come alone; ``None`` when the arguments are one call. The list, or a
-        call in it, may come as JSON text."""
+        call in it, may come as JSON text. ``tool`` is the tool they came on:
+        a refusal shows the form of that tool's calls (a search has no path)."""
         if CALLS_KEY not in arguments:
             return None
-        form = f'{{"{CALLS_KEY}": [{{"{PATH_KEY}": "<package>/<action>", ...}}, ...]}}'
+        if tool == SEARCH:
+            own, first = '"q"', '"q": "<words>"'
+        else:
+            own, first = f'"{PATH_KEY}"', f'"{PATH_KEY}": "<package>/<action>"'
+        form = f'{{"{CALLS_KEY}": [{{{first}, ...}}, ...]}}'
         if len(arguments) > 1:
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT,
                 f'"{CALLS_KEY}" stands alone: each call inside it has its own'
-                f' "{PATH_KEY}" and arguments',
+                f" {own} and arguments",
                 hint=form,
             )
         calls = arguments[CALLS_KEY]
@@ -364,7 +440,7 @@ class Registry:
             try:
                 value, repaired = lenient.loads(text)
             except ValueError as exc:
-                raise ReticulaError(
+                raise DispatchError(
                     BAD_INPUT, f"{what} is not JSON: {exc}", hint=form
                 ) from exc
             if repaired:
@@ -383,11 +459,11 @@ class Registry:
             or not calls
             or not all(isinstance(one, Mapping) for one in calls)
         ):
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT, f'"{CALLS_KEY}" is a list of one or more calls', hint=form
             )
         if len(calls) > MAX_CALLS:
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT,
                 f"{len(calls)} calls in one; the limit is {MAX_CALLS}",
                 hint="nothing was done; send them in smaller lists",
@@ -398,14 +474,18 @@ class Registry:
         """What a call on ``tool`` asks for: help, or a checked call to run."""
         args = dict(arguments)
         if CALLS_KEY in args:
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT,
                 f'a call inside "{CALLS_KEY}" is one call: it cannot hold'
                 f' "{CALLS_KEY}" itself',
             )
+        if tool not in self.tools:
+            raise ValueError(f"this host has no tool {tool!r}")
         path = args.pop(PATH_KEY, None)
+        if tool == SEARCH:
+            return self._on_search(path, args)
         if not isinstance(path, str) or not path.strip():
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT,
                 'a call needs a "path": "<package>/<action>"',
                 hint='the path "?" lists what is installed',
@@ -414,10 +494,15 @@ class Registry:
         if path.endswith("?"):
             return Help(self.help(path[:-1]))
         if path == SEARCH_PATH:
-            return self._resolve_search(tool, args)
+            raise DispatchError(
+                BAD_INPUT,
+                f"the search is a tool of its own, `{SEARCH}`, not a path of `{tool}`",
+                hint="nothing was done; send "
+                + f"{SEARCH} {json.dumps(args, ensure_ascii=False)}",
+            )
         parts = path.split("/")
         if len(parts) != 2 or not all(parts):
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT,
                 f'a path is "<package>/<action>", not {path!r}',
                 hint='the path "?" lists what is installed',
@@ -426,46 +511,65 @@ class Registry:
         self._through(tool, action.path, action.tool)
         return self.bind(action, args)
 
+    def _on_search(self, path: Any, args: dict[str, Any]) -> Help | Bound:
+        """A call on the search tool. It takes no path: the one use of a path
+        there is help. An action's path is told which tool it goes through."""
+        if path is None:
+            return self._resolve_search(args)
+        text = path.strip() if isinstance(path, str) else ""
+        if text.endswith("?"):
+            return Help(self.help(text[:-1]))
+        package, _, name = text.partition("/")
+        found = self.packages.get(package)
+        action = found.actions.get(name) if found is not None else None
+        if action is not None:
+            self._through(SEARCH, action.path, action.tool)
+        send = args or {"q": "<words>"}
+        raise DispatchError(
+            BAD_INPUT,
+            f"the `{SEARCH}` tool takes no path",
+            hint="nothing was done; send "
+            + f"{SEARCH} {json.dumps(send, ensure_ascii=False)}",
+        )
+
     def _through(self, tool: str, path: str, right: str) -> None:
         if tool != right:
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT,
                 f"{path} goes through the `{right}` tool, not `{tool}`",
                 hint=f"nothing was done; send the same call with `{right}`",
             )
 
-    def _resolve_search(self, tool: str, args: dict[str, Any]) -> Bound:
+    def _resolve_search(self, args: dict[str, Any]) -> Bound:
         """The one search: to the package that finds the kind ``t``, or,
         without ``t``, to every package whose search takes these arguments."""
-        self._through(tool, SEARCH_PATH, TOOLS[READ])
         searchers = self.searchers()
         if not searchers:
-            raise ReticulaError(NOT_FOUND, "nothing installed here can be searched")
+            raise DispatchError(NOT_FOUND, "nothing installed here can be searched")
         kind = args.get(KIND_KEY)
         if kind is None:
             bound, refusal = [], None
             for action in searchers:
                 try:
                     bound.append(self._bind_search(action, args))
-                except ReticulaError as exc:
+                except DispatchError as exc:
                     refusal = refusal or exc
             if not bound and refusal is not None:
                 raise refusal
         else:
             if not isinstance(kind, str) or not kind.strip():
-                raise ReticulaError(
+                raise DispatchError(
                     BAD_INPUT,
                     f'`{KIND_KEY}` is one kind, e.g. "note"',
                     hint="for several kinds send several calls: "
-                    f'{{"{CALLS_KEY}": [{{"{PATH_KEY}": "{SEARCH_PATH}", "{KIND_KEY}":'
-                    ' "note", "q": "..."}, {...}]}',
+                    + self._several_kinds(searchers),
                 )
             key = kind.strip().lower()
             chosen = [a for a in searchers if key in a.kinds] or [
                 a for a in searchers if not a.kinds
             ]
             if not chosen:
-                raise ReticulaError(
+                raise DispatchError(
                     NOT_FOUND,
                     f"nothing installed here finds the kind {kind!r}",
                     hint="kinds: " + ", ".join(k for a in searchers for k in a.kinds),
@@ -507,7 +611,7 @@ class Registry:
                 first = exc.errors(include_url=False)[0]
                 problems.append(f"`{p.name}`: {first['msg']} ({p.type_text()})")
         if problems:
-            raise ReticulaError(
+            raise DispatchError(
                 BAD_INPUT,
                 f"{action.path}: " + "; ".join(problems),
                 hint=f'{action.signature()}; the path "{action.path}?" explains them',
@@ -533,36 +637,31 @@ class Registry:
             for p in action.params:
                 if p.name == parts[2]:
                     return f"{action.path}/{p.name} {_param_text(p)}"
-            raise ReticulaError(
+            raise DispatchError(
                 NOT_FOUND,
                 f"{action.path} has no argument {parts[2]!r}",
                 hint=action.signature(),
             )
-        raise ReticulaError(
+        raise DispatchError(
             BAD_INPUT,
             f"help goes as deep as <package>/<action>/<argument>?, not {path!r}",
         )
 
     def _help_root(self) -> str:
         lines = ["Packages installed here:"]
-        lines += [
-            f"- {p.name}: {p.doc.summary}"
-            for p in sorted_by_name(self.packages)
-            # the skills are named only where a plugin ships some
-            if p.name != SKILL_PACKAGE or self.skills
-        ]
+        lines += [f"- {p.name}: {p.doc.summary}" for p in self.shown()]
         if self.searchers():
             lines.append(
-                f'Search: the path "{SEARCH_PATH}" searches all of them; "{SEARCH_PATH}?"'
-                " shows its arguments."
+                f'Search: the `{SEARCH}` tool searches all of them, {SEARCH} {{"q":'
+                f' "<words>"}}; the path "{SEARCH_PATH}?" shows its arguments.'
             )
         lines += [
             "",
             'A call is one tool and one JSON object: "path" is "<package>/<action>",'
             " every other key is an argument of that action.",
             "Tools: "
-            + ", ".join(f"`{tool}` ({risk})" for risk, tool in TOOLS.items())
-            + ". Each action goes through one of them.",
+            + ", ".join(f"`{t.name}` ({_does(t)})" for t in self.host_tools)
+            + f". Each action goes through one of them. `{SEARCH}` takes no path.",
             f'Several calls at once: {{"{CALLS_KEY}": [{{...}}, {{...}}]}} holds up to'
             f" {MAX_CALLS} calls for one tool. Each runs on its own and all are"
             " answered together.",
@@ -573,14 +672,14 @@ class Registry:
 
     def _help_package(self, package: Package) -> str:
         lines = [f"{package.name}: {package.doc.summary}"]
-        for risk, tool in TOOLS.items():
-            found = [a for a in sorted_by_name(package.actions) if a.risk == risk]
+        for tool in self.host_tools:
+            found = [a for a in sorted_by_name(package.actions) if a.tool == tool.name]
             if found:
-                lines.append(f"through `{tool}`:")
+                lines.append(f"through `{tool.name}`:")
                 lines += [f"- {a.path}: {a.doc.summary}" for a in found]
         if package.search is not None:
             kinds = ", ".join(package.search.kinds) or "any kind"
-            lines.append(f'found through the path "{SEARCH_PATH}": {kinds}')
+            lines.append(f"found through the `{SEARCH}` tool: {kinds}")
         own = [s.name for s in self.skills.values() if s.package == package.name]
         if own:
             lines.append("skills: " + ", ".join(own))
@@ -590,7 +689,7 @@ class Registry:
     def _help_search(self, param: str | None) -> str:
         searchers = self.searchers()
         if not searchers:
-            raise ReticulaError(NOT_FOUND, "nothing installed here can be searched")
+            raise DispatchError(NOT_FOUND, "nothing installed here can be searched")
         if param is not None:
             lines = [
                 f"{SEARCH_PATH}/{p.name} for {a.package} {_param_text(p)}"
@@ -601,25 +700,32 @@ class Registry:
             if param == KIND_KEY:
                 lines.insert(0, self._kinds_line(searchers))
             if not lines:
-                raise ReticulaError(
+                raise DispatchError(
                     NOT_FOUND,
                     f"{SEARCH_PATH} has no argument {param!r}",
                     hint="; ".join(a.signature() for a in searchers),
                 )
             return "\n".join(lines)
         lines = [
-            f"{SEARCH_PATH} (tool: {TOOLS[READ]}): one search over everything"
-            f" installed. `{KIND_KEY}` names one kind and the package that finds it"
-            f" answers; without `{KIND_KEY}` every package answers whose search takes"
-            " the arguments given.",
+            f"{SEARCH_PATH} (a tool of its own, it takes no path): one search over"
+            f" everything installed. `{KIND_KEY}` names one kind and the package that"
+            f" finds it answers; without `{KIND_KEY}` every package answers whose"
+            " search takes the arguments given.",
             self._kinds_line(searchers),
-            f'For several kinds send several calls: {{"{CALLS_KEY}": [{{"{PATH_KEY}":'
-            f' "{SEARCH_PATH}", "{KIND_KEY}": "<kind>", "q": "..."}}, {{...}}]}}',
+            "For several kinds send several calls: " + self._several_kinds(searchers),
         ]
         for action in searchers:
             lines.append(f"[{action.package}] {action.doc.summary}")
             lines += self._action_lines(action)
         return "\n".join(lines)
+
+    def _several_kinds(self, searchers: list[Action]) -> str:
+        """Two kinds in one call, as it is sent: with kinds that are found
+        here where a package names some, with blanks where none does."""
+        kinds = [kind for a in searchers for kind in a.kinds][:2]
+        kinds += ["<kind>", "<another kind>"][len(kinds) :]
+        calls = [{"q": "<words>", KIND_KEY: kind} for kind in kinds]
+        return f"{SEARCH} " + json.dumps({CALLS_KEY: calls}, ensure_ascii=False)
 
     def _kinds_line(self, searchers: list[Action]) -> str:
         return "Kinds: " + "; ".join(
@@ -652,10 +758,20 @@ class Registry:
         return lines
 
 
-def label(arguments: Mapping[str, Any]) -> str:
-    """What a call of a batch is called in the report: its path."""
+def label(arguments: Mapping[str, Any], tool: str = "") -> str:
+    """What a call of a batch is called in the report: its path, and on the
+    search tool, which takes none, the search."""
     path = arguments.get(PATH_KEY)
-    return path.strip() if isinstance(path, str) and path.strip() else "(no path)"
+    if isinstance(path, str) and path.strip():
+        return path.strip()
+    return SEARCH_PATH if tool == SEARCH else "(no path)"
+
+
+def _does(tool: Tool) -> str:
+    """What a tool's actions do, in a word or three, from how it is marked."""
+    if not tool.writes:
+        return "reads"
+    return "cannot be undone" if tool.destructive else "writes"
 
 
 def report(answers: list[tuple[str, str]]) -> str:
@@ -714,10 +830,14 @@ def _validate(p: Param, value: Any) -> tuple[Any, tuple[str, ...]]:
         raise
 
 
-def build_registry() -> Registry:
-    """The registry of a running server: the skill package, which is core's,
-    and every plugin installed under the entry point group."""
-    registry = Registry()
-    registry.register(SKILL_PACKAGE, Skills)
-    registry.load_entry_points()
+def build_registry(
+    tools: Sequence[Tool] | None = None,
+    *,
+    search: str | None = None,
+    group: str = GROUP,
+) -> Registry:
+    """The registry of a running host: its tools and every plugin installed
+    under its entry point group."""
+    registry = Registry(tools, search=search)
+    registry.load_entry_points(group)
     return registry

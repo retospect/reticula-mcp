@@ -1,12 +1,31 @@
-# Open issues for 0.6.0: the four tools, plugins, and a trial harness
+# Open issues for 0.6.0: the five tools, plugins, and a trial harness
 
 Written 28 Nov 2026 (UTC) at the end of a design-and-build session with Reto, as the place to resume from. It lists what is undecided, what is not built and what is not verified. What was built is described in `AGENTS.md` (section "The tools") and `CHANGELOG.md` (Unreleased).
 
-## State of the work
+## State of the work (28 Nov 2026, night; resume here)
 
-- Branch `path-tools`, nothing committed. About 60 files changed, plus new: `src/reticula_mcp/dispatch/`, `src/reticula_mcp/plugins/`, `src/reticula_mcp/calls.py`, `scripts/gen_contract.py`, `tests/test_dispatch_*.py`, `tests/contract/actions.json`, `.devin/skills/write-a-published-method/`.
-- Last full run: 3707 passed, 19 skipped; ruff and mypy clean. `scripts/smoke` passed all 14 steps against a live server on a throwaway Postgres.
-- The decisions of this session are recorded only here, in `AGENTS.md` and in the conversation. The precis MCP was mounted read-only, so none of them is in precis memory yet.
+**reticula-mcp, branch `path-tools`.**
+
+- Committed as `5b3264d`: the four tools over one dispatcher, as the first session left them (3707 passed).
+- Committed after it, "Five tools: the search is a tool of its own, the tools are the host's": the tools are the host's and a tag names one (`dispatch/tags.py`, `Tool`, `standard_tools`); the search is a tool of its own, `search`, and takes no path; a plugin that cannot be loaded stops the start; Reticula's side of it is `src/reticula_mcp/host.py` (its `Call`, the texts a client reads first, `build_registry`, `register`). 3719 passed, 19 skipped, ruff and mypy clean, `scripts/smoke` (14 steps) and `scripts/oauth-client-check` (12 steps) passed against a live server.
+- In that commit, what the test subagent had found on the search: a list of calls on `search` that is not one is refused in the form of a search (`{"calls": [{"q": "<words>", ...}, ...]}`, no `path`); the hint and the help for several kinds show a call that can be sent and is checked (`search {"calls": [{"q": "<words>", "t": "<kind>"}, ...]}`, with kinds that are found where a package names some); a path on `search` is refused with the search to send unless it asks for help, and an action's path there is told its tool. Also the fix in `Registry.used_by`.
+- `AGENTS.md` ("The tools") describes the five tools. The builder's guide moved from `.devin/skills/` to `agent_instructions/write-a-published-method.md`.
+- Still to do here: replace `src/reticula_mcp/dispatch/` by the library and commit again; move the how-tos from instruction notes to skills of the shipped plugin (needs a step that removes the old notes on `migrate`); the model trials of the 0.6.0 texts.
+
+**mcp-dispatch, a new repository at `../mcp-dispatch`.**
+
+- Licence: MIT (Reto, 28 Nov 2026: "Ok MIT it is"). He wants it to become a reference that many build on, and a plugin or host that imports an AGPL library would have to be open itself; Reticula stays AGPL-3.0-or-later. `LICENSE`, `license = "MIT"` in `pyproject.toml`, a line in the README; the built wheel carries it.
+- PyPI: a pending trusted publisher for the project `mcp-dispatch`, repository `retospect/mcp-dispatch`, workflow `workflow.yml` (set up by Reto). The workflow files are written; nothing is pushed or tagged.
+- The library: `src/mcp_dispatch/` is `dispatch/` without any import of Reticula, plus `Dispatch` (a host in a few lines: tools, `find_plugins`, `add`, `add_initial_message` with a limit of 2000 characters, `skill`, `best_skills`, `server`, `mount`), skills as markdown files with a header (`title`, `summary`, `answers`) and a generated `skills/index.json`, `check.py` (`problems`, `update`), and the command line `mcp-dispatch guide | guide host | check | update | help <path>`. The guides are `src/mcp_dispatch/agent_instructions/plugin.md` and `host.md` and ship in the wheel. README for a person, `AGENTS.md` for work on the library.
+- Tests: written by a subagent, 337 passed, ruff and mypy clean. What it found and what is still open is in the library's `AGENTS.md` ("Known and open").
+- Open: how Reticula's CI gets the library before it is published.
+
+**The trial of the guide** (`../mcp-dispatch/trials/`: `harness.py`, `guide/kit.py`, `guide/template/`, `guide/reference/`; the record is `trials/README.md` there).
+
+- A fresh assistant (`claude -p`, none of the machine's settings) gets a small host project with no plugin, whose `AGENTS.md` has the one line that points to `mcp-dispatch guide`, and one request as a person would make it. Judged from what it left: `mcp-dispatch check` passes, a package with an action and a skill exists, every action's own example call runs.
+- Pilot, 4 runs (Haiku and Sonnet, the scenarios `stock` and `bookings`): all 4 done, the guide read before any code in all 4, no docstring problem in any. Both Haiku runs wrote a blank for a number in a skill's example call (`"count": <how many>`), which is not JSON; the check said so and both corrected it. Sonnet had no problem. Cost 0.26 USD for the four, 30 to 70 seconds each.
+
+**Said by Reto in this session and built or still to build.** The guide is for assistants, the README for people, and the guide does not live under `.devin/`. A host is set up in a few lines (his sketch: the verbs, find the modules, add parts to the initial message, serve). The initial context stays small. For precis, one or two skills and one or two fisheyes are handed to an agent at the start, chosen by the router or hardwired, and may come from the database: that is the answer of a first action, since a server has one initial message (`registry.best_skills` picks them). Subagents are used for tests.
 
 ## Answered by Reto on 28 Nov 2026 (second session)
 

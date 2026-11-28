@@ -1,8 +1,9 @@
 """The MCP server: tool registration, auth wiring, error rendering.
 
-The tools are four, ``get``, ``create``, ``destroy`` and ``share``, over one
-dispatcher (``dispatch/``): a call names a path, ``<package>/<action>``, and
-the action's arguments. The actions are published by plugins; the shipped
+The tools are five, ``get``, ``create``, ``destroy``, ``share`` and
+``search``, over one dispatcher (``dispatch/``, hosted through ``host.py``): a
+call names a path, ``<package>/<action>``, and the action's arguments; a
+search names none. The actions are published by plugins; the shipped
 plugin (``plugins/reticula``) wraps the lane packages' plain sync handlers
 ``handler(conn, viewer, **params) -> str`` in ``graph.handlers``,
 ``search.handlers`` and ``content.handlers``, looked up at call time. The
@@ -37,6 +38,7 @@ from reticula_mcp import (
     accounts,
     activity,
     connection,
+    host,
     keystore,
     permissions,
 )
@@ -44,7 +46,6 @@ from reticula_mcp.auth import account_web, build_auth, throttle
 from reticula_mcp.config import Settings, parse_rate
 from reticula_mcp.context import access_token_from_context, viewer_for_token
 from reticula_mcp.db.pool import Conn, Database
-from reticula_mcp.dispatch import build_registry, mcp_tools
 from reticula_mcp.errors import INTERNAL, RATE_LIMITED, UNAVAILABLE, ReticulaError
 from reticula_mcp.format.text import refuse_unstorable
 from reticula_mcp.readlimit import Deadline, ReadLimits, ReadRefused, deadline
@@ -67,8 +68,8 @@ def _now() -> float:
     return time.monotonic()
 
 
-#: What a client is told when it connects (dispatch/mcp_tools.py).
-INSTRUCTIONS = mcp_tools.INSTRUCTIONS
+#: What a client is told when it connects (host.py).
+INSTRUCTIONS = host.INSTRUCTIONS
 
 
 def _transport_security(settings: Settings) -> TransportSecuritySettings:
@@ -304,10 +305,11 @@ def create_mcp(settings: Settings, db: Database) -> tuple[FastMCP, AuthWiring]:
             status_code=200 if ok else 503,
         )
 
-    # The tools: get, create, destroy and share, one per risk level, over one
-    # dispatcher (dispatch/). What they can be asked is what the installed
-    # plugins publish; the shipped one is plugins/reticula.
-    mcp_tools.register(mcp, build_registry(), run)
+    # The tools: get, create, destroy and share, one per risk level, and the
+    # search, over one dispatcher (dispatch/). What they can be asked is what
+    # the installed plugins publish; the shipped one is plugins/reticula. A
+    # plugin that cannot be loaded stops the start here.
+    host.register(mcp, run)
     return mcp, wiring
 
 

@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from reticula_mcp import host
 from reticula_mcp.content import bootstrap
-from reticula_mcp.dispatch import Bound, build_registry
+from reticula_mcp.dispatch import Bound
 from reticula_mcp.dispatch.skills import example_calls
 
 INSTRUCTIONS_DIR = (
@@ -33,7 +34,7 @@ def test_every_instruction_file_is_under_80_lines():
 
 
 def test_instructions_only_name_calls_that_the_dispatcher_accepts():
-    registry = build_registry()
+    registry = host.build_registry()
     checked = 0
     for item in bootstrap.shipped_instructions():
         for tool, arguments in example_calls(item.text):

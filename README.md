@@ -118,7 +118,7 @@ All settings are environment variables. There are no config files. Under Docker 
 | `RETICULA_SIGNUP_RATE` | `5/hour` | Sign-up attempts allowed per client IP address. Units: second, minute, hour, day. |
 | `RETICULA_REGISTER_RATE` | `20/hour` | Connector registrations allowed per client IP address. Each assistant registers once when it is connected. |
 | `RETICULA_WRITE_RATE` | `600/hour` | Writes (every call through `create`, `destroy` or `share`) allowed per account. Over the limit the tool answers `RateLimited` and says when to try again. |
-| `RETICULA_READ_RATE` | `300/minute` | Reads (every call through `get`) allowed per account, counted in the server's memory. `0/minute` switches it off. |
+| `RETICULA_READ_RATE` | `300/minute` | Reads (every call through `get` or `search`) allowed per account, counted in the server's memory. `0/minute` switches it off. |
 | `RETICULA_READ_CONCURRENCY` | `4` | Reads of one account that run at once; a further one waits up to 10 seconds, then answers `RateLimited`. `0` switches it off. |
 | `RETICULA_READ_SECONDS` | `20` | Seconds one read may take; then it is stopped and answers `Unavailable`. `0` switches it off. |
 | `RETICULA_ACTIVITY_DAYS` | `30` | Days the server keeps each person's own activity log: one row per tool call with the time, the connection, the tool, `ok` or the error code, and the short id of the note or hub named when the person wrote it. Never a query, a text or another person's note. A whole number from `0` to `3650`; `0` switches the log off, and nothing is kept. The server makes one table per day and drops the old ones; it does not delete rows. |
@@ -237,16 +237,17 @@ Five tool calls, no errors. [docs/trials.md](https://github.com/retospect/reticu
 
 ## The tools
 
-An assistant sees four tools, one for each kind of risk, so that a client's permission for a tool is a permission for that risk.
+An assistant sees five tools. Four take a path, one for each kind of risk, so that a client's permission for a tool is a permission for that risk. The fifth is the search.
 
 | Tool | What it does |
 |---|---|
-| `get` | Reads: searches, reads a note or a hub, lists, and answers questions about the tools themselves. Changes nothing. |
+| `get` | Reads: begins a conversation, reads a note or a hub, lists, and answers questions about the tools themselves. Changes nothing. |
+| `search` | Searches the notes and hubs that you may read. Changes nothing. |
 | `create` | Writes something new: a note, a hub, a new version of your own note, a link. Earlier versions are kept. |
 | `destroy` | Removes something for good. |
 | `share` | Gives a person access to a hub, changes it or takes it away. |
 
-A call is one JSON object. `path` names what to do, `<package>/<action>`, and every other key is an argument of that action: `get {"path": "reticula/get", "ref": "3f9a2c"}`. Several calls of one tool go in one, `{"calls": [{...}, {...}]}`, up to 20; each runs on its own and all are answered together.
+A call is one JSON object. `path` names what to do, `<package>/<action>`, and every other key is an argument of that action: `get {"path": "reticula/get", "ref": "3f9a2c"}`. The search takes no path: `search {"q": "dog walking"}`. Several calls of one tool go in one, `{"calls": [{...}, {...}]}`, up to 20; each runs on its own and all are answered together.
 
 A path that ends in `?` returns help made from the action's signature and runs nothing: `?` lists what is installed, `reticula/?` the actions below, `reticula/put?` the arguments of one.
 
@@ -254,7 +255,7 @@ A path that ends in `?` returns help made from the action's signature and runs n
 |---|---|---|
 | `reticula/start` | `get` | The first call in a conversation. Returns your handle and person ID, the starting instruction, your hubs and the shares that wait for you. |
 | `reticula/profile` | `get` | Shows your account and its settings. |
-| `search` | `get` | One ranked search over notes, hubs, instructions and paper stubs that you may read. Each result shows the start of its text. A DOI or arXiv id as `q` finds the paper and the notes about it. With an empty `q` it lists: all hubs with `"t": "hub"`, the contents of one hub with `hub`, the people who are listed with `"t": "person"`, or what is new with `since`. |
+| `search` | `search` | One ranked search over notes, hubs, instructions and paper stubs that you may read. Each result shows the start of its text. A DOI or arXiv id as `q` finds the paper and the notes about it. With an empty `q` it lists: all hubs with `"t": "hub"`, the contents of one hub with `hub`, the people who are listed with `"t": "person"`, or what is new with `since`. |
 | `reticula/get` | `get` | Reads a note or a hub with its surroundings. A note shows the paper and passage it is about. A hub shows its newest members first. A paper lists the notes about it. `history` adds earlier versions; `hops` widens the surroundings. |
 | `reticula/access` | `get` | Lists who has access to a hub. |
 | `reticula/put` | `create` | Writes a note, a hub, a paper stub, an instruction or a debug note (`t`) and returns its address. |

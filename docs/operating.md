@@ -358,7 +358,7 @@ To take the public name down, run `docker compose stop tailscale`. This was not 
 | Failed sign-ins for one e-mail address from one client address | 6 in 15 minutes |
 | Failed sign-ins from one client address | 30 in 15 minutes |
 | Writes per account (every call through `create`, `destroy` or `share`) | `RETICULA_WRITE_RATE`, default `600/hour` |
-| Reads per account (every call through `get`) | `RETICULA_READ_RATE`, default `300/minute` |
+| Reads per account (every call through `get` or `search`) | `RETICULA_READ_RATE`, default `300/minute` |
 | Reads of one account at once | `RETICULA_READ_CONCURRENCY`, default `4` |
 | Time for one read | `RETICULA_READ_SECONDS`, default `20` seconds, then the tool answers `Unavailable` |
 | Time for one database statement of a tool call | 15 seconds, then the tool answers `Unavailable` |

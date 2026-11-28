@@ -1,5 +1,5 @@
 """The path tools end to end: the shipped actions through the dispatcher on a
-real database, and the four tools over real HTTP and MCP."""
+real database, and the five tools over real HTTP and MCP."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from reticula_mcp import accounts
+from reticula_mcp import accounts, host
 from reticula_mcp.content import handlers as content_handlers
 from reticula_mcp.db import connect
-from reticula_mcp.dispatch import Bound, Help, build_registry, mcp_tools
+from reticula_mcp.dispatch import Bound, DispatchError, Help
 from reticula_mcp.dispatch.skills import example_calls
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers as graph_handlers
@@ -25,7 +25,7 @@ from reticula_mcp.search import handlers as search_handlers
 from tests.auth_support import start_live
 from tests.conftest import PASSWORD
 
-REGISTRY = build_registry()
+REGISTRY = host.build_registry()
 CONTRACT = Path(__file__).parent / "contract"
 ID_RE = re.compile(r"\b[0-9a-f]{6,}\b")
 CONFIRM_RE = re.compile(r'"ref": "([^"]+:yes-[^"]+)"')
@@ -34,7 +34,7 @@ CONFIRM_RE = re.compile(r'"ref": "([^"]+:yes-[^"]+)"')
 def call(conn, viewer, tool: str, **arguments) -> str:
     found = REGISTRY.resolve(tool, arguments)
     assert isinstance(found, Bound)
-    return found.run(conn, viewer)
+    return found.run(host.Call(conn, viewer))
 
 
 def short_id(reply: str) -> str:
@@ -53,7 +53,7 @@ def test_a_note_is_written_found_read_and_corrected(conn, make_account):
         text="Mira walks the dog at seven", title="Dog walking times",
     )  # fmt: skip
     ref = short_id(reply)
-    assert "Dog walking times" in call(conn, me, "get", path="search", q="dog walking")
+    assert "Dog walking times" in call(conn, me, "search", q="dog walking")
     assert "Mira walks the dog at seven" in call(
         conn, me, "get", path="reticula/get", ref=ref
     )
@@ -114,13 +114,13 @@ def test_the_search_is_the_handlers_search_with_short_names(conn, make_account):
     )  # fmt: skip
     hub = short_id(call(conn, me, "create", path="reticula/put", t="hub", title="Dogs"))
     # no plugin ships a skill, so the one package that searches answers alone
-    everything = call(conn, me, "get", path="search", q="share a hub")
+    everything = call(conn, me, "search", q="share a hub")
     assert "Vet hub" in everything and "[reticula]" not in everything
     assert everything == search_handlers.search(conn, me, query="share a hub")
-    only_hubs = call(conn, me, "get", path="search", t="hub", q="")
+    only_hubs = call(conn, me, "search", t="hub", q="")
     assert "Dogs" in only_hubs and "Vet hub" not in only_hubs
     assert only_hubs == search_handlers.search(conn, me, query="", kind="hub")
-    inside = call(conn, me, "get", path="search", q="", hub=hub)
+    inside = call(conn, me, "search", q="", hub=hub)
     assert inside == search_handlers.search(conn, me, query="", hub=hub)
     assert call(conn, me, "get", path="skill/list") == "No skills are installed here."
 
@@ -137,10 +137,10 @@ def test_every_call_a_reply_names_is_a_call_the_dispatcher_accepts(conn, make_ac
     note = short_id(note_reply)
     replies += [hub_reply, note_reply]
     replies.append(call(conn, me, "create", path="reticula/link", ref=note, to=hub))
-    replies.append(call(conn, me, "get", path="search", q="walk"))
-    replies.append(call(conn, me, "get", path="search", q="zzzz"))
-    replies.append(call(conn, me, "get", path="search", q="", t="hub"))
-    replies.append(call(conn, me, "get", path="search", q="", t="person"))
+    replies.append(call(conn, me, "search", q="walk"))
+    replies.append(call(conn, me, "search", q="zzzz"))
+    replies.append(call(conn, me, "search", q="", t="hub"))
+    replies.append(call(conn, me, "search", q="", t="person"))
     replies.append(call(conn, me, "get", path="reticula/get", ref=note))
     replies.append(call(conn, me, "get", path="reticula/get", ref=hub, hops=9))
     replies.append(call(conn, me, "get", path="reticula/access", hub=hub))
@@ -157,7 +157,7 @@ def test_every_call_a_reply_names_is_a_call_the_dispatcher_accepts(conn, make_ac
         assert isinstance(REGISTRY.resolve(tool, arguments), Bound), arguments
     # and the errors: a hint that names a call names one that resolves
     for tool, arguments in (
-        ("get", {"path": "search", "q": ""}),
+        ("search", {"q": ""}),
         ("get", {"path": "reticula/get", "ref": f"{note}+x"}),
         ("create", {"path": "reticula/edit", "ref": "settings", "text": "nonsense"}),
         ("destroy", {"path": "reticula/delete", "ref": f"{note}:yes-0000"}),
@@ -168,9 +168,16 @@ def test_every_call_a_reply_names_is_a_call_the_dispatcher_accepts(conn, make_ac
         assert hinted, caught.value.render()
         for hint_tool, hint_arguments in hinted:
             assert isinstance(REGISTRY.resolve(hint_tool, hint_arguments), Bound)
+    # and the dispatcher's own: the search sent as a path is refused with the
+    # search to send
+    with pytest.raises(DispatchError) as refused:
+        REGISTRY.resolve("get", {"path": "search", "q": "walk", "t": "note"})
+    hinted = list(example_calls(refused.value.hint or ""))
+    assert hinted == [("search", {"q": "walk", "t": "note"})]
+    assert "walk at 7" in call(conn, me, "search", **hinted[0][1])
 
 
-# --- the four tools over MCP --------------------------------------------------
+# --- the five tools over MCP --------------------------------------------------
 
 
 def make_token(db_url: str, email: str) -> tuple[accounts.Account, str]:
@@ -203,7 +210,7 @@ def count(db_url: str, table: str) -> int:
         return conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"]
 
 
-def test_four_tools_are_listed_each_with_its_risk(fresh_db_url):
+def test_five_tools_are_listed_in_order_each_with_its_risk(fresh_db_url):
     with start_live(fresh_db_url) as live:
         _, token = make_token(fresh_db_url, "p@example.com")
 
@@ -211,12 +218,12 @@ def test_four_tools_are_listed_each_with_its_risk(fresh_db_url):
             return init, (await session.list_tools()).tools
 
         init, tools = run_mcp(live.url, token, work)
-    assert init.instructions == mcp_tools.INSTRUCTIONS
+    assert init.instructions == host.INSTRUCTIONS
     assert init.instructions.endswith(
         " show an id only when the person asks or when two titles are the same."
     )
     by_name = {t.name: t for t in tools}
-    assert list(by_name) == ["get", "create", "destroy", "share"]
+    assert list(by_name) == ["get", "search", "create", "destroy", "share"]
     pinned = json.loads((CONTRACT / "tools.json").read_text())
     assert list(pinned) == list(by_name)
     for tool in tools:
@@ -232,16 +239,26 @@ def test_four_tools_are_listed_each_with_its_risk(fresh_db_url):
             == (pinned[tool.name]["annotations"])
         )
     for tool in tools:
-        # `path` or `calls`: neither is required by the schema, and no
-        # anyOf at the top, which some clients refuse
+        # `path` or `calls` (the search: `q`, `t` or `calls`): neither is
+        # required by the schema, and no anyOf at the top, which some clients
+        # refuse
         assert set(tool.inputSchema) == {"type", "properties", "additionalProperties"}
         assert tool.inputSchema["additionalProperties"] is True
-        assert list(tool.inputSchema["properties"]) == ["path", "calls"]
         for declared in tool.inputSchema["properties"].values():
             assert declared["description"]
         assert tool.outputSchema is None
-        assert tool.description and '"path"' in tool.description
+        if tool.name == "search":
+            assert list(tool.inputSchema["properties"]) == ["q", "t", "calls"]
+            # it takes no path and says so; the one path it names is its help
+            assert tool.description == host.SEARCH_DESCRIPTION
+            assert "takes no path" in tool.description
+            assert '{"path": "search?"} shows every argument' in tool.description
+        else:
+            assert list(tool.inputSchema["properties"]) == ["path", "calls"]
+            assert tool.description == host.DESCRIPTIONS[tool.name]
+            assert tool.description and '"path"' in tool.description
     assert by_name["get"].annotations.readOnlyHint is True
+    assert by_name["search"].annotations.readOnlyHint is True
     assert by_name["create"].annotations.readOnlyHint is False
     assert by_name["create"].annotations.destructiveHint is False
     assert by_name["destroy"].annotations.destructiveHint is True
@@ -339,11 +356,11 @@ def test_several_calls_in_one_each_run_on_their_own(fresh_db_url):
             )
             found = await say(
                 session,
-                "get",
+                "search",
                 {
                     "calls": [
-                        {"path": "search", "t": "note", "q": "first of three"},
-                        {"path": "search", "t": "note", "q": "last of three"},
+                        {"t": "note", "q": "first of three"},
+                        {"t": "note", "q": "last of three"},
                     ]
                 },
             )
@@ -395,6 +412,229 @@ def test_several_calls_in_one_each_run_on_their_own(fresh_db_url):
         ("reticula/put", "ok"),
         ("search", "ok"),
         ("search", "ok"),
+    ]
+
+
+def test_a_search_goes_through_the_search_tool_and_takes_no_path(fresh_db_url):
+    with start_live(fresh_db_url) as live:
+        me, token = make_token(fresh_db_url, "u@example.com")
+
+        async def say(session, tool, arguments):
+            result = await session.call_tool(tool, arguments)
+            assert result.structuredContent is None
+            return result.content[0].text
+
+        async def work(session, init):
+            out = {}
+            await say(
+                session,
+                "create",
+                {
+                    "path": "reticula/put",
+                    "text": "Mira walks the dog at seven",
+                    "title": "Dog walking times",
+                },
+            )
+            await say(
+                session, "create", {"path": "reticula/put", "t": "hub", "title": "Dogs"}
+            )
+            out["words"] = await say(session, "search", {"q": "dog walking"})
+            out["hubs"] = await say(session, "search", {"q": "", "t": "hub"})
+            # help on the search tool runs nothing
+            out["help"] = await say(session, "search", {"path": "search?"})
+            out["root"] = await say(session, "search", {"path": "?"})
+            # a call that does not fit, and a path that is another tool's
+            out["bad"] = await say(session, "search", {"query": "dog walking"})
+            out["wrong"] = await say(
+                session, "search", {"path": "reticula/get", "ref": "abcdef"}
+            )
+            return out
+
+        out = run_mcp(live.url, token, work)
+    assert "Dog walking times" in out["words"] and "[error:" not in out["words"]
+    assert "Dogs" in out["hubs"] and "Dog walking times" not in out["hubs"]
+    assert out["help"].startswith(
+        "search (a tool of its own, it takes no path): one search over everything"
+        " installed."
+    )
+    assert out["root"].startswith("Packages installed here:")
+    assert "`search` takes no path." in out["root"]
+    assert out["bad"].startswith("[error:BadInput] search: unknown argument `query`")
+    assert out["wrong"].startswith(
+        "[error:BadInput] reticula/get goes through the `get` tool, not `search`"
+    )
+    # the two searches that ran are in the log, under the name of the search
+    rows = live.sql(
+        "SELECT tool, outcome FROM activity WHERE account_id = %s ORDER BY at",
+        (me.id,),
+    )
+    assert [(r["tool"], r["outcome"]) for r in rows] == [
+        ("reticula/put", "ok"),
+        ("reticula/put", "ok"),
+        ("search", "ok"),
+        ("search", "ok"),
+    ]
+
+
+def test_the_search_as_a_path_is_refused_and_the_hint_names_the_call(fresh_db_url):
+    with start_live(fresh_db_url) as live:
+        me, token = make_token(fresh_db_url, "v@example.com")
+
+        async def say(session, tool, arguments):
+            return (await session.call_tool(tool, arguments)).content[0].text
+
+        async def work(session, init):
+            await say(
+                session, "create", {"path": "reticula/put", "t": "hub", "title": "Dogs"}
+            )
+            refused = {
+                tool: await say(session, tool, {"path": "search", "q": "", "t": "hub"})
+                for tool in ("get", "create", "destroy", "share")
+            }
+            # the call the hint names, sent as it is written
+            ((tool, arguments),) = example_calls(refused["get"])
+            found = await say(session, tool, arguments)
+            # the search tool itself takes no path either, and a list of
+            # searches that is not one is told in the form of a search
+            on_search = [
+                await say(session, "search", {"path": "search", "q": "", "t": "hub"}),
+                await say(session, "search", {"path": "", "q": "", "t": "hub"}),
+                await say(session, "search", {"calls": []}),
+                await say(session, "search", {"calls": [{"q": "dogs"}], "t": "hub"}),
+            ]
+            return refused, tool, found, on_search
+
+        refused, tool, found, on_search = run_mcp(live.url, token, work)
+    for name, text in refused.items():
+        assert text == (
+            "[error:BadInput] the search is a tool of its own, `search`, not a path"
+            f" of `{name}`\n"
+            'hint: nothing was done; send search {"q": "", "t": "hub"}'
+        )
+    assert tool == "search" and "Dogs" in found and "[error:" not in found
+    assert (
+        on_search[0]
+        == on_search[1]
+        == (
+            "[error:BadInput] the `search` tool takes no path\n"
+            'hint: nothing was done; send search {"q": "", "t": "hub"}'
+        )
+    )
+    form = 'hint: {"calls": [{"q": "<words>", ...}, ...]}'
+    assert on_search[2] == (
+        f'[error:BadInput] "calls" is a list of one or more calls\n{form}'
+    )
+    assert on_search[3] == (
+        '[error:BadInput] "calls" stands alone: each call inside it has its own "q"'
+        f" and arguments\n{form}"
+    )
+    # a refused call ran nothing: only the hub and the search are in the log
+    rows = live.sql(
+        "SELECT tool, outcome FROM activity WHERE account_id = %s ORDER BY at",
+        (me.id,),
+    )
+    assert [(r["tool"], r["outcome"]) for r in rows] == [
+        ("reticula/put", "ok"),
+        ("search", "ok"),
+    ]
+
+
+def test_several_searches_in_one_each_run_on_their_own(fresh_db_url):
+    with start_live(fresh_db_url) as live:
+        me, token = make_token(fresh_db_url, "w@example.com")
+
+        async def say(session, tool, arguments):
+            return (await session.call_tool(tool, arguments)).content[0].text
+
+        async def work(session, init):
+            await say(
+                session,
+                "create",
+                {
+                    "calls": [
+                        {"path": "reticula/put", "text": "walk at seven"},
+                        {"path": "reticula/put", "t": "hub", "title": "Dogs"},
+                    ]
+                },
+            )
+            found = await say(
+                session,
+                "search",
+                {
+                    "calls": [
+                        {"q": "walk at seven"},
+                        {"q": "", "t": "hub"},
+                        {"query": "walk at seven"},
+                        {"path": "search?"},
+                        {"path": "reticula/get", "ref": "abcdef"},
+                    ]
+                },
+            )
+            wrong: tuple[dict[str, Any], ...] = (
+                {"calls": []},
+                {"calls": [{"q": "walk"}], "q": "walk"},
+                {"calls": [{"q": "walk"}] * 21},
+            )
+            refused = [await say(session, "search", arguments) for arguments in wrong]
+            return found, refused
+
+        found, refused = run_mcp(live.url, token, work)
+    parts = found.split("\n\n[")
+    assert parts[0] == (
+        "5 calls, each on its own: 3 ok, 2 failed (3, 5)."
+        " A failed call did not stop or undo the others."
+    )
+    # a call without a path is a search, and is called that in the report
+    assert parts[1].startswith("1] search\n") and "walk at seven" in parts[1]
+    assert parts[2].startswith("2] search\n") and "Dogs" in parts[2]
+    assert parts[3].startswith(
+        "3] search\n[error:BadInput] search: unknown argument `query`"
+    )
+    assert parts[4].startswith("4] search?\nsearch (a tool of its own,")
+    assert parts[5].startswith(
+        "5] reticula/get\n[error:BadInput] reticula/get goes through the `get` tool,"
+        " not `search`"
+    )
+    assert all(r.startswith("[error:BadInput]") for r in refused), refused
+    assert "the limit is 20" in refused[2]
+    # each search that ran has its own line in the log
+    rows = live.sql(
+        "SELECT tool, outcome FROM activity WHERE account_id = %s ORDER BY at",
+        (me.id,),
+    )
+    assert [(r["tool"], r["outcome"]) for r in rows] == [
+        ("reticula/put", "ok"),
+        ("reticula/put", "ok"),
+        ("search", "ok"),
+        ("search", "ok"),
+    ]
+
+
+def test_an_unknown_skill_is_not_found_not_an_internal_error(fresh_db_url):
+    with start_live(fresh_db_url) as live:
+        me, token = make_token(fresh_db_url, "x@example.com")
+
+        async def work(session, init):
+            asked = await session.call_tool(
+                "get", {"path": "skill/get", "name": "nope"}
+            )
+            listed = await session.call_tool("get", {"path": "skill/list"})
+            return asked.content[0].text, listed.content[0].text
+
+        asked, listed = run_mcp(live.url, token, work)
+    # the dispatcher's own refusal, raised inside the call, reads as any other
+    assert asked == (
+        "[error:NotFound] no skill is called 'nope'\n"
+        'hint: get {"path": "skill/list"} lists them'
+    )
+    assert listed == "No skills are installed here."
+    rows = live.sql(
+        "SELECT tool, outcome FROM activity WHERE account_id = %s ORDER BY at",
+        (me.id,),
+    )
+    assert [(r["tool"], r["outcome"]) for r in rows] == [
+        ("skill/get", "NotFound"),
+        ("skill/list", "ok"),
     ]
 
 
