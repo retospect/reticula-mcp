@@ -1268,6 +1268,25 @@ The texts as released (`bd9f5bf`), beside 0.5.0, on the gate:
 
 What these rounds do not show, beyond the list at the end of this page: the client's own prompt, where Haiku skipped `start` most (round ten), was not run; Opus was not run; Sonnet has 9 runs an arm on the gate; the texts as they ship were run together on Haiku 12 times and on Sonnet 3 times, the changes one by one 24 to 30 times; no upgrade of a server with connected assistants was watched, only a database made by 0.5.0 and migrated (`docs/operating.md`).
 
+### On the library that finds guides by meaning
+
+29 Nov, batch `20261129T221042`: the gate on Haiku, 12 runs, two arms. Control: this branch on `mcp-dispatch` 0.1.1 (`ce0f122`). Candidate: the same tree on the library as it became 0.2.0 (its `4e76e46`): guides found by meaning; a guide named beside the notes only when it is close and the search has two words; "No skill matches" when none is close. What a client reads before its first call is the same on both arms (the same hash), so the arms differ only in replies of a search.
+
+| | 0.1.1 | 0.2.0 |
+|---|---|---|
+| start first | 132 of 132 | 132 of 132 |
+| runs in which everything asked for held | 48 of 48 | 45 of 48 |
+| how-tos read | 51 | 44 |
+| searches for a guide | 0 | 0 |
+| runs in which a search named a guide unasked | 2 | 0 |
+| calls refused | 2 | 3 |
+
+- **The change was not seen by any assistant on the candidate.** No run searched for a guide, no reply named one unasked, and no reply said the model was missing. The how-tos were read by name, from what `start` lists, as before.
+- **The three runs that failed on the candidate** (scenario 4: the note with the date deleted with the present, and the present not deleted; scenario 22: nothing saved) therefore read nothing the control did not. 48 of 48 against 45 of 48 is p = 0.24 (Fisher, two-sided); the same texts have given 0 and 3 skipped starts in 36 conversations each, ten minutes apart (`trials/README.md`, "An arm").
+- **Not run:** Sonnet, whose gate costs about 60 cents a run of the four scenarios, for a difference no reply showed. A scenario in which a person asks how to do something in words no guide uses, which is where a search by meaning would show, does not exist in the kit.
+
+The batch cost $0.93.
+
 ## Still open
 
 These are not fixed by text in the instructions. They are with the owners of search and of the graph tools. Closed since earlier versions of this list: instruction notes no longer come back for unrelated queries, a search result shows the text of the note, an address without `ret:` is accepted, the reply to `put` names the short id, `start` names who an own hub is shared with, the access list says what `add` and `read` mean, a filler word no longer hides notes from a search, a note shows the paper and passage it is about, and a hub under a shared hub no longer says that it is shared with nobody. Changed after version 0.1.0 and run in round nine before the merge: the member's count, the names of those who read through a hub above, and access shown lower than it is. Changed in round ten: ids and addresses in what the person is told. Changed in round twelve: what is new, with `since` on `search` and the lines of `start`. Taken in round thirteen, for their owners to merge: the description of `delete`, and the hub's id on `get`. Taken in round fourteen: the starter's opening and its rule on saving.
