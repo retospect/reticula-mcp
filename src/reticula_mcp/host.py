@@ -121,7 +121,9 @@ SEARCH_DESCRIPTION = (
     ' to look for and `t` narrows it to one kind, e.g. {"q": "dog walking"}, or'
     ' {"q": "", "t": "hub"} to list the hubs. {"path": "search?"} shows every'
     ' argument and runs nothing. Several searches at once: {"calls": [{...},'
-    " {...}]}; each runs on its own and all are answered together."
+    " {...}]}; each runs on its own and all are answered together. In a new"
+    ' conversation, `get` with {"path": "reticula/start"} comes before the'
+    " first search."
 )
 
 #: the four tools an action is tagged with; the search is added to them
