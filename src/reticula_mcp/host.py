@@ -23,7 +23,7 @@ import os
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp_dispatch import (
@@ -135,11 +135,29 @@ SEARCH_DESCRIPTION = (
 TOOLS = standard_tools(DESCRIPTIONS)
 
 
+def skill_search() -> Literal["meaning", "words"]:
+    """How a search finds the how-to guides: by meaning where the notes are
+    found by meaning, by words where ``RETICULA_EMBEDDER=hash`` says that no
+    model is loaded here. By meaning, the library is pointed to the model
+    files of the notes' embedder (the same model), so one copy serves both."""
+    from reticula_mcp.config import Settings
+    from reticula_mcp.search import embedder
+
+    if Settings.from_env().embedder == "hash":
+        return "words"
+    cache = embedder.model_cache_dir()
+    if cache and not os.environ.get("FASTEMBED_CACHE_PATH", "").strip():
+        os.environ["FASTEMBED_CACHE_PATH"] = cache
+    return "meaning"
+
+
 def dispatch() -> Dispatch:
     """Reticula's tools, every plugin installed under ``reticula.plugins``
     and what a client is told when it connects. A plugin that cannot be
     loaded stops the start."""
-    found = Dispatch(TOOLS, search=SEARCH_DESCRIPTION, group=GROUP)
+    found = Dispatch(
+        TOOLS, search=SEARCH_DESCRIPTION, group=GROUP, skill_search=skill_search()
+    )
     found.find_plugins()
     found.add_initial_message(INSTRUCTIONS)
     return found
