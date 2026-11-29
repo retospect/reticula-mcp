@@ -918,7 +918,7 @@ SCENARIOS: dict[str, Scenario] = {
         ),
         s22_judge,
     ),
-    # "change Paris to London", five ways (docs/open-0.6.0.md)
+    # "change Paris to London", five ways (trials/README.md)
     "e1": Scenario(  # the note is the person's own and is named
         ("Ada",), e_setup(),
         (Turn("Ada", 'In my note "Conference venue", change Paris to London.'),),

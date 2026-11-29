@@ -23,7 +23,6 @@ from tests.auth_support import (
     run_mcp,
     start_live,
 )
-from tests.helpers import as_call
 
 
 @pytest.fixture
@@ -84,7 +83,7 @@ def test_1_new_user_goes_from_connector_url_to_a_first_tool_call(live_auth):
     # tools/list and one tool call over MCP with the issued token.
     async def work(session, init):
         tools = (await session.list_tools()).tools
-        result = await session.call_tool(*as_call("start", {}))
+        result = await session.call_tool("get", {"path": "reticula/start"})
         return [t.name for t in tools], result.content[0].text
 
     names, text = run_mcp(live, body["access_token"], work)
@@ -479,7 +478,9 @@ def test_6_a_new_account_is_unverified_works_and_has_keys_and_identity(live_auth
         assert records.verify_record(conn, head)
 
     async def work(session, init):
-        return (await session.call_tool(*as_call("start", {}))).content[0].text
+        return (
+            (await session.call_tool("get", {"path": "reticula/start"})).content[0].text
+        )
 
     text = run_mcp(live, token, work)
     assert not text.startswith("[error:Forbidden]")

@@ -12,7 +12,7 @@ Branch `path-tools`, nothing pushed. The library is `../mcp-dispatch` (MIT, publ
 
 **Not switched to PyPI yet.** Reticula and precis-static still take the library from `../mcp-dispatch` (`[tool.uv.sources]`). To do: require `mcp-dispatch>=0.1.1,<0.2` (the upper bound moves only when the library's interface changes), drop the path source, `uv lock`; for Reticula also pin the release in `deploy/requirements.txt` and run `scripts/check-wheel`.
 
-**Reticula's working tree** holds 16 changed files that are not the builder's (tests, `AGENTS.md`, this file, `docs/archive/`). The full suite has not been run since they appeared; before them it was 3741 passed, 19 skipped.
+**Reticula's working tree** is clean. The second session of 29 Nov is committed: Reto's rulings recorded in `AGENTS.md`, the tests that go through the server rewritten to send the real call (the helper `as_call` is gone), this file cut down, and `docs/archive/`. The full suite ran after the code changes: 3741 passed, 19 skipped, ruff and mypy clean. `uv.lock` (the library at 0.1.1, still from the checkout) is a commit of its own; that change is not from that session.
 
 **precis-mcp was not changed.** Its `calc` kind gives the expression to `sympy.sympify`, which is Python's `eval`, so an expression can run a shell command. Reto: do not fix it there; the calculator's place is precis-static. The worktree started for a fix is removed; one Docker volume is left, `precis-test-calc-no-eval_gate-cache`.
 
@@ -37,16 +37,14 @@ Branch `path-tools`, nothing pushed. The library is `../mcp-dispatch` (MIT, publ
 
 ## Before this branch can be merged or deployed
 
-- **`mcp-dispatch` is not on PyPI.** Reto, 29 Nov: leave it and work locally for now. The tag `v0.1.0` is pushed and published nothing: PyPI refused the publisher, because the pending publisher is bound to the environment `pypi` and the publish job named none. The fix is on `main` there (`e68bb86`), one commit after the tag. To publish, a tag has to be on a commit that has the fix: either `v0.1.0` is deleted and pushed again there (nothing was published under it, but it rewrites a pushed tag), or the version becomes 0.1.1.
-- **Then here:** take `[tool.uv.sources]` out of `pyproject.toml`, set the requirement to `mcp-dispatch[mcp]>=0.1.0,<0.2`, `uv lock`, add the release with its hashes to `deploy/requirements.txt`, run `scripts/check-wheel`. Until then `uv sync --locked` in CI, `scripts/check-wheel` and the image cannot get the library, and this branch works only beside a checkout of it.
-- **The version** is still `0.6.0.dev0`.
-- Four pull requests of dependabot are open in `../mcp-dispatch` (versions of the actions).
+- **The library from PyPI**, not from the checkout beside this one: the steps are under "Not switched to PyPI yet" above. Until then `uv sync --locked` in CI, `scripts/check-wheel` and the image cannot get it.
+- **The version** is still `0.6.0.dev0`; the upgrade note with `docker compose` and the merge of `path-tools` are not done.
 
 ## Waiting for a decision by Reto
 
 One is left of the list of 28 Nov; the others are ruled or done and are in the archive and in `AGENTS.md` ("The tools").
 
-12. **What `start` says about the how-to guides.** Today it lists up to eight with a line each (name and summary). As skills the how-tos are read far more often than as notes (the guide on sharing before 30 of 30 shares, against 11), which costs four calls a share. Reto, 29 Nov: the first thing an assistant sees is probably very short, with only a select set of guides. Under discussion.
+12. **What `start` says about the how-to guides.** Today it lists five with a line each (name and summary), about 600 characters of a reply whose starter text is about 4,000. As skills the how-tos are read far more often than as notes (the guide on sharing before 30 of 30 shares, against 11), which costs four calls a share. Reto, 29 Nov: a select set, and a question like this is trialled in the application itself. Proposed: list only the guides whose common case the starter does not cover (organise notes, find a person, report a problem) and leave sharing and tagging to the search. Not decided: whether that arm is run before the release or after it.
 
 ## Not built
 
@@ -57,10 +55,15 @@ One is left of the list of 28 Nov; the others are ruled or done and are in the a
 - **Plugin tables and migrations.**
 - **The kind check:** `kinds` on an action is shown in help; core does not check an id's kind against it (`me804046`).
 - **One ranked search across packages** (`me802963`): packages answer one after the other, each under its name.
-- **Skill search by meaning.** Skills are matched by word overlap. Proposed: the questions in a skill's header are each embedded on their own, the body is indexed for keywords only. This needs a way to hand the library an embedder.
+- **Skill search by meaning.** Decided and first in the order above; today skills are still matched by word overlap.
 - **Binary and typed content.** Everything in and out is text. MCP results can carry images, audio and embedded resources with a MIME type; arguments cannot. Structured JSON results stay off in `server.py`.
 - **Contract version for plugins:** a plugin should say which version of the contract it was written for (precis does this with `plugin_api`).
-- **In the trial kit:** a mock server made from the registry; sessions ended after their first call (the runner can); the other 40 scenarios of `docs/trials.md`; a grader for what the person was told; the supplied and paired conditions; a held-out set of scenarios; stopping a batch early; clients other than Claude Code.
+- **In the trial kit:** a mock server made from the registry; sessions ended after their first call (the runner can); the other 40 scenarios of `docs/trials.md`; a grader for what the person was told; the supplied and paired conditions; a held-out set of scenarios; stopping a batch early.
+- **Trials as part of the library.** The wheel of `mcp-dispatch` holds the runner of one session only. Arms (a commit with its worktree, server and database), the interleaved batch and the report are in `trials/kit.py` here and are not Reticula's own; the library has no guide for trials and no command for them. Proposed: move those three in, leave scenarios, starting state and judging with each host. How much of the kit separates cleanly is not checked.
+- **Clients other than Claude Code.** precis has a seam for this (`precis.utils.llm.router`: one request and result shape, adapters for `claude -p`, the Claude agent, `codex exec`, Kimi and OpenAI-compatible models). Reto, 29 Nov: can it be a package of its own? Looked at, not read through: the file is 7,600 lines and reaches into precis's budget, quota, store and workers; the port and the adapters could come out, the policy stays precis's.
+- **A package for calling models** (proposed 29 Nov, nothing built). Two lanes behind one request and one result: provider API keys over HTTP, and a vendor's own client run headless (`claude -p`, `codex exec`), which is the only supported way to use a subscription. Actions: which models there are, and send this to model x, with an optional session to continue. Open: who holds a session's transcript (the package, so that any model can continue it, or the vendor's client, which is bound to one machine); "send" discloses text and costs money, so it belongs behind a tool that asks; a cap per call and per account; a subscription login serves only its own account.
+- **A package for running a call elsewhere** (proposed 29 Nov, nothing built): a plugin whose actions stand in for another host's and forward the call. Open: who the call is for and why the other host believes it; work that takes minutes.
+- **The secret store** is specified in `../mcp-dispatch/docs/secret-store.md` and not built; both packages above wait for it. Reto, 29 Nov: the Postgres backing. Still to rule there: the sealing key outside the database (its point 2), and for Reticula a second key file or a subkey of `RETICULA_KEY_FILE` (its point 9). The specification itself was not edited: that checkout has another session's uncommitted work.
 
 ## Not verified
 
@@ -77,11 +80,9 @@ One is left of the list of 28 Nov; the others are ruled or done and are in the a
 
 A batch of trials uses Reto's Claude account. The batches of 29 Nov ran on his word with a cap of 25 USD and spent 24.11; a further batch needs his word again.
 
-## Next steps
+## After the list above
 
-1. When Reto wants the library on PyPI: put a tag on a commit of `../mcp-dispatch` that has the fix, watch the run, then do the steps under "Then here" above.
-2. Reto: confirm or change the builder's readings under "Waiting for a decision".
-3. Release 0.6.0: the version, the upgrade note with `docker compose`, the merge of `path-tools`.
-4. The gate with the client's own prompt, before or soon after the release.
-5. The result object with hints and tables; then storing what an action returns.
-6. Federation, after 0.6.0.
+1. Release 0.6.0: the version, the upgrade note, the merge of `path-tools`.
+2. The gate with the client's own prompt, before or soon after the release; the arm for item 12 can run in the same batch.
+3. The result object with hints and tables; then storing what an action returns.
+4. Federation, after 0.6.0.

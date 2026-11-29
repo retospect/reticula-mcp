@@ -34,7 +34,7 @@ from reticula_mcp.db import connect
 from reticula_mcp.db.pool import Database
 from reticula_mcp.server import create_mcp
 from tests.conftest import PASSWORD
-from tests.helpers import as_call, make_atom
+from tests.helpers import make_atom
 from tests.test_activity import App, _Verifier
 
 pytestmark = pytest.mark.skipif(
@@ -79,16 +79,19 @@ def test_the_cost_of_one_call_with_the_log_on_and_off(fresh_db_url: str) -> None
 
         auth_context_var.set(AuthenticatedUser(access))
         for _ in range(20):  # warm up the pool
-            await app.mcp.call_tool(*as_call(tool, args))
+            await app.mcp.call_tool(tool, args)
         out = []
         for _ in range(N):
             start = time.perf_counter_ns()
-            await app.mcp.call_tool(*as_call(tool, args))
+            await app.mcp.call_tool(tool, args)
             out.append((time.perf_counter_ns() - start) / 1000)
         return out
 
     results: dict[tuple[str, str], list[float]] = {}
-    for tool, args in (("profile", {}), ("get", {"ref": "deadbeef"})):
+    for tool, args in (
+        ("get", {"path": "reticula/profile"}),
+        ("get", {"path": "reticula/get", "ref": "deadbeef"}),
+    ):
         for _ in range(ROUNDS):
             for name, app, access in (("on", on, token_on), ("off", off, token_off)):
                 got = asyncio.run(timed(app, access, tool, args))

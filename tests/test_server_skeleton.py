@@ -25,7 +25,6 @@ from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.search import handlers as search_handlers
 from reticula_mcp.server import INSTRUCTIONS, build_app
 from tests.conftest import PASSWORD
-from tests.helpers import as_call
 
 CONTRACT = json.loads((Path(__file__).parent / "contract" / "tools.json").read_text())
 
@@ -184,11 +183,11 @@ def test_handler_sees_the_right_viewer_and_errors_render(live, monkeypatch):
 
     async def work(session, init):
         return [
-            (await session.call_tool(*as_call(n, args))).content[0].text
+            (await session.call_tool(n, args)).content[0].text
             for n, args in (
-                ("start", {}),
-                ("search", {"query": "q"}),
-                ("put", {"text": "t"}),
+                ("get", {"path": "reticula/start"}),
+                ("search", {"q": "q"}),
+                ("create", {"path": "reticula/put", "text": "t"}),
             )
         ]
 

@@ -19,7 +19,6 @@ from reticula_mcp.db.pool import STATEMENT_TIMEOUT_SECONDS, Database
 from reticula_mcp.errors import RATE_LIMITED, UNAVAILABLE, ReticulaError
 from reticula_mcp.search import handlers as search_handlers
 from reticula_mcp.server import build_app
-from tests.helpers import as_call
 from tests.test_server_skeleton import Live, run_mcp
 
 
@@ -73,7 +72,7 @@ def test_a_slow_statement_is_stopped_and_reported_in_one_line(
 
     async def work(session, init):
         started = time.monotonic()
-        result = await session.call_tool(*as_call("search", {"query": "q"}))
+        result = await session.call_tool("search", {"q": "q"})
         return result.content[0].text, time.monotonic() - started
 
     text, took = run_mcp(live, token, work)
@@ -156,16 +155,18 @@ def test_writes_over_the_rate_are_refused_with_a_time_and_reads_are_not(serve):
         out = []
         for i in range(5):
             out.append(
-                (await session.call_tool(*as_call("put", {"text": f"note {i}"})))
+                (
+                    await session.call_tool(
+                        "create", {"path": "reticula/put", "text": f"note {i}"}
+                    )
+                )
                 .content[0]
                 .text
             )
+        out.append((await session.call_tool("search", {"q": "note"})).content[0].text)
         out.append(
-            (await session.call_tool(*as_call("search", {"query": "note"})))
-            .content[0]
-            .text
+            (await session.call_tool("get", {"path": "reticula/start"})).content[0].text
         )
-        out.append((await session.call_tool(*as_call("start", {}))).content[0].text)
         return out
 
     results = run_mcp(live, busy, work)
@@ -182,7 +183,13 @@ def test_writes_over_the_rate_are_refused_with_a_time_and_reads_are_not(serve):
     # the count is per account
     async def one(session, init):
         return (
-            (await session.call_tool(*as_call("put", {"text": "mine"}))).content[0].text
+            (
+                await session.call_tool(
+                    "create", {"path": "reticula/put", "text": "mine"}
+                )
+            )
+            .content[0]
+            .text
         )
 
     assert run_mcp(live, other, one).startswith("saved note")
@@ -194,17 +201,21 @@ def test_every_write_tool_counts_and_listing_access_does_not(serve):
 
     async def work(session, init):
         async def call(name, **args):
-            return (await session.call_tool(*as_call(name, args))).content[0].text
+            return (await session.call_tool(name, args)).content[0].text
 
-        hub = await call("put", kind="hub", title="h", text="h")
+        hub = await call("create", path="reticula/put", t="hub", title="h", text="h")
         address = hub.split()[2]
         return [
             hub,
-            await call("access", hub=address),  # lists access: a read
-            await call("edit", ref=address, text="x"),
-            await call("link", ref=address, to=address, rel="cites"),
-            await call("delete", ref=address),
-            await call("share", hub=address, person="@nobody"),
+            await call(
+                "get", path="reticula/access", hub=address
+            ),  # lists access: a read
+            await call("create", path="reticula/edit", ref=address, text="x"),
+            await call(
+                "create", path="reticula/link", ref=address, to=address, rel="cites"
+            ),
+            await call("destroy", path="reticula/delete", ref=address),
+            await call("share", path="reticula/share", hub=address, person="@nobody"),
         ]
 
     out = run_mcp(live, token, work)
@@ -245,7 +256,7 @@ def _texts(live: Live, token: str, calls: list[tuple[str, dict]]) -> list[str]:
     async def work(session, init):
         out = []
         for tool, args in calls:
-            result = await session.call_tool(*as_call(tool, args))
+            result = await session.call_tool(tool, args)
             out.append(result.content[0].text)
         return out
 
@@ -256,9 +267,14 @@ def _texts(live: Live, token: str, calls: list[tuple[str, dict]]) -> list[str]:
 def test_a_write_that_fails_still_counts_against_the_write_limit(serve):
     live = serve(write_rate="2/hour")
     _, token = live.make_token()
-    failing = ("put", {"text": "a note", "supersedes": ["no-such-ref"]})
+    failing = (
+        "create",
+        {"path": "reticula/put", "text": "a note", "supersedes": ["no-such-ref"]},
+    )
     first, second, third = _texts(
-        live, token, [failing, failing, ("put", {"text": "a good note"})]
+        live,
+        token,
+        [failing, failing, ("create", {"path": "reticula/put", "text": "a good note"})],
     )
     assert RATE_LIMITED not in first and RATE_LIMITED not in second
     assert f"[error:{RATE_LIMITED}]" in third
@@ -268,16 +284,19 @@ def test_a_nul_is_refused_by_every_tool_before_it_reaches_the_database(serve):
     live = serve()
     _, token = live.make_token()
     calls = [
-        ("put", {"text": "a\x00b"}),
-        ("edit", {"ref": "settings", "text": "listed: no\x00"}),
-        ("get", {"ref": "abc\x00"}),
-        ("share", {"hub": "abc\x00"}),
-        ("search", {"query": "kiln", "kind": "note\x00"}),
-        ("delete", {"ref": "abc\x00"}),
+        ("create", {"path": "reticula/put", "text": "a\x00b"}),
+        (
+            "create",
+            {"path": "reticula/edit", "ref": "settings", "text": "listed: no\x00"},
+        ),
+        ("get", {"path": "reticula/get", "ref": "abc\x00"}),
+        ("get", {"path": "reticula/access", "hub": "abc\x00"}),
+        ("search", {"q": "kiln", "t": "note\x00"}),
+        ("destroy", {"path": "reticula/delete", "ref": "abc\x00"}),
     ]
     for (tool, _args), text in zip(calls, _texts(live, token, calls), strict=True):
         assert "[error:BadInput]" in text, (tool, text)
         assert "Internal" not in text, (tool, text)
     # the query of search keeps cleaning a NUL out instead of refusing it
-    (found,) = _texts(live, token, [("search", {"query": "ki\x00ln"})])
+    (found,) = _texts(live, token, [("search", {"q": "ki\x00ln"})])
     assert "[error:" not in found

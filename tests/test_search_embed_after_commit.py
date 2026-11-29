@@ -18,13 +18,12 @@ from reticula_mcp.graph import handlers as graph
 from reticula_mcp.search import hooks, index
 from tests.auth_support import run_mcp, start_live
 from tests.conftest import PASSWORD
-from tests.helpers import as_call
 from tests.search_support import SlowEmbedder, use_embedder
 
 
 def call(live: Any, token: str, tool: str, **args: Any) -> str:
     async def work(session: Any, _init: Any) -> str:
-        result = await session.call_tool(*as_call(tool, args))
+        result = await session.call_tool(tool, args)
         return "\n".join(c.text for c in result.content if hasattr(c, "text"))
 
     out: str = run_mcp(live, token, work)
@@ -74,7 +73,14 @@ def test_a_put_through_the_server_embeds_after_its_commit(
     model.load()
     use_embedder(monkeypatch, model)
     with start_live(fresh_db_url) as live:
-        out = call(live, token, "put", text="kiln shelf wash notes", title="Wash")
+        out = call(
+            live,
+            token,
+            "create",
+            path="reticula/put",
+            text="kiln shelf wash notes",
+            title="Wash",
+        )
         assert "Wash" in out
         # findable by meaning when the reply is here: the vector is committed
         assert vectors_for(fresh_db_url, model.model) == [{"fresh": True}]
@@ -99,7 +105,14 @@ def test_a_failing_model_after_the_commit_leaves_the_note_to_the_worker(
     model.load()
     use_embedder(monkeypatch, model)
     with start_live(fresh_db_url) as live:
-        out = call(live, token, "put", text="okapi notes", title="Okapi")
+        out = call(
+            live,
+            token,
+            "create",
+            path="reticula/put",
+            text="okapi notes",
+            title="Okapi",
+        )
     assert "Okapi" in out and "[error" not in out  # the write's answer
     assert vectors_for(fresh_db_url, model.model) == []
     with connect(fresh_db_url) as c:

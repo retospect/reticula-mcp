@@ -15,7 +15,6 @@ from reticula_mcp.search import handlers as search_handlers
 from tests.auth_support import run_mcp, start_live
 from tests.conftest import PASSWORD
 from tests.graph_support import mk_hub, mk_note, share, sql_node_id
-from tests.helpers import as_call
 from tests.search_support import SqlSpy, spy_on_sql
 
 
@@ -159,7 +158,7 @@ def test_the_list_is_what_the_sql_function_returns(conn, make_account):
 
 def call(live: Any, token: str, tool: str, **args: Any) -> str:
     async def work(session: Any, _init: Any) -> str:
-        result = await session.call_tool(*as_call(tool, args))
+        result = await session.call_tool(tool, args)
         return "\n".join(c.text for c in result.content if hasattr(c, "text"))
 
     out: str = run_mcp(live, token, work)
@@ -199,16 +198,38 @@ def test_the_server_opens_a_call_for_tools_that_read_and_never_for_one_that_writ
         c.commit()
     with start_live(fresh_db_url) as live:
         for tool, args in (
-            ("start", {}),
-            ("profile", {}),
-            ("search", {"query": "kiln"}),
-            ("get", {"ref": "abcdef12"}),
-            ("put", {"text": "a note"}),
-            ("edit", {"ref": "abcdef12", "text": "a note, again"}),
-            ("link", {"ref": "abcdef12", "to": "abcdef13", "rel": "cites"}),
-            ("delete", {"ref": "abcdef12"}),
-            ("access", {"hub": "abcdef12"}),  # who has access: a read
-            ("share", {"hub": "abcdef12", "person": "@ben", "mode": "read"}),
+            ("get", {"path": "reticula/start"}),
+            ("get", {"path": "reticula/profile"}),
+            ("search", {"q": "kiln"}),
+            ("get", {"path": "reticula/get", "ref": "abcdef12"}),
+            ("create", {"path": "reticula/put", "text": "a note"}),
+            (
+                "create",
+                {"path": "reticula/edit", "ref": "abcdef12", "text": "a note, again"},
+            ),
+            (
+                "create",
+                {
+                    "path": "reticula/link",
+                    "ref": "abcdef12",
+                    "to": "abcdef13",
+                    "rel": "cites",
+                },
+            ),
+            ("destroy", {"path": "reticula/delete", "ref": "abcdef12"}),
+            (
+                "get",
+                {"path": "reticula/access", "hub": "abcdef12"},
+            ),  # who has access: a read
+            (
+                "share",
+                {
+                    "path": "reticula/share",
+                    "hub": "abcdef12",
+                    "person": "@ben",
+                    "mode": "read",
+                },
+            ),
         ):
             # "ok" is the stand-in's answer: the call reached the handler
             assert call(live, token, tool, **args) == "ok", tool
@@ -238,16 +259,46 @@ def test_through_the_server_a_share_taken_away_holds_at_the_next_call(fresh_db_u
     with start_live(fresh_db_url) as live:
         # not shared yet: nothing of the note. ("ok" was asked here before and
         # matched two letters of the random person id in the echoed address.)
-        assert "1222" not in call(live, his, "get", ref=note)
-        assert "[error:NotFound]" in call(live, his, "get", ref=note)
-        call(live, hers, "share", hub=hub, person="@ben", mode="read")
+        assert "1222" not in call(live, his, "get", path="reticula/get", ref=note)
+        assert "[error:NotFound]" in call(
+            live, his, "get", path="reticula/get", ref=note
+        )
+        call(
+            live,
+            hers,
+            "share",
+            path="reticula/share",
+            hub=hub,
+            person="@ben",
+            mode="read",
+        )
         # ada and ben share no hub yet: it waits for ben's yes (0304)
-        assert "[error:NotFound]" in call(live, his, "get", ref=note)
-        call(live, his, "share", hub=hub[-8:], person="@ben", mode="read")
-        seen = call(live, his, "get", ref=note)
+        assert "[error:NotFound]" in call(
+            live, his, "get", path="reticula/get", ref=note
+        )
+        call(
+            live,
+            his,
+            "share",
+            path="reticula/share",
+            hub=hub[-8:],
+            person="@ben",
+            mode="read",
+        )
+        seen = call(live, his, "get", path="reticula/get", ref=note)
         assert "1222" in seen and '"Kiln" / "Glazes"' in seen
-        assert "1222" in call(live, his, "search", query="glaze", hub=hub)
-        call(live, hers, "share", hub=hub, person="@ben", mode="none")
-        assert "[error:NotFound]" in call(live, his, "get", ref=note)
-        assert "1222" not in call(live, his, "search", query="glaze")
-        assert "[error:NotFound]" in call(live, his, "search", query="glaze", hub=hub)
+        assert "1222" in call(live, his, "search", q="glaze", hub=hub)
+        call(
+            live,
+            hers,
+            "share",
+            path="reticula/share",
+            hub=hub,
+            person="@ben",
+            mode="none",
+        )
+        assert "[error:NotFound]" in call(
+            live, his, "get", path="reticula/get", ref=note
+        )
+        assert "1222" not in call(live, his, "search", q="glaze")
+        assert "[error:NotFound]" in call(live, his, "search", q="glaze", hub=hub)
