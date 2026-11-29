@@ -22,6 +22,7 @@ Branch `path-tools`, nothing pushed. The library is `../mcp-dispatch` (MIT, publ
 - The switch to the published library comes first (done, above).
 - `random/slug` mints random characters. The words-for-a-number code of precis (`handle_words`) was not copied; it would fit.
 - For the services for plugins (`../mcp-dispatch/docs/services.md`, where each is quoted): a plugin whose need is not met answers "not set up here" and does not stop the host; no command prints a secret; the key that seals the secrets is named by its path, never given as a value; Postgres is the one backend, with psycopg and plain SQL and no ORM; each service is a package of its own and the library gets only the mechanism; the names Reto owns on PyPI are free to use where the purpose is the same.
+- The package names (open point 9 of that file, its table "Package names"), ruled later on 29 Nov and not yet written into that file. Reused for the same purpose: `gripe-mcp`, `wolfravant-mcp`, `perplexity-sonar-mcp`, `tubescribe-mcp`, and later `sortie-mcp` for jobs (Reto: it is his, and he thinks nobody uses it) and `phronesitron` for calling models. Each keeps its repository on GitHub (`retospect/<name>`, all there, none checked out beside this one): what is in it is removed and it is set up anew with what moves out of precis. `acatome-chat` gets a last release that requires `gripe-mcp<0.2` and `perplexity-sonar-mcp<0.3`, before either name is used again. Not ruled in so many words: the four new names (`mcp-dispatch-postgres`, `-secrets`, `-things`, `-index`, all free on PyPI on 29 Nov); Reto asked for them so as to get them ready.
 
 **Proposed by the builder, no word yet.**
 
@@ -49,7 +50,7 @@ One is left of the list of 28 Nov; the others are ruled or done and are in the a
 
 12. **What `start` says about the how-to guides.** Today it lists five with a line each (name and summary), about 600 characters of a reply whose starter text is about 4,000. As skills the how-tos are read far more often than as notes (the guide on sharing before 30 of 30 shares, against 11), which costs four calls a share. Reto, 29 Nov: a select set, and a question like this is trialled in the application itself. Proposed: list only the guides whose common case the starter does not cover (organise notes, find a person, report a problem) and leave sharing and tagging to the search. Not decided: whether that arm is run before the release or after it.
 
-Not on this list and also waiting for Reto: the twelve open points of `../mcp-dispatch/docs/services.md` ("Ruled, and open"), and in its table "Package names" what becomes of `acatome-chat`, which requires `gripe-mcp` and `perplexity-sonar-mcp` without an upper bound.
+Not on this list and also waiting for Reto: the open points of `../mcp-dispatch/docs/services.md` ("Ruled, and open"), of which point 9, the package names, is ruled but for the four new ones ("Decided by Reto", above).
 
 ## Not built
 
