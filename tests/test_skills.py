@@ -228,12 +228,17 @@ def test_start_lists_the_guides_with_the_call_that_reads_one(
     head = 'How-to guides of this server (read one with get {"path": "skill/get", "name": "<name>"}):'
     at = lines.index(head)
     assert lines.count(head) == 1
-    listed = lines[at + 1 : at + 7]
-    # exactly the registry's skills, by name, each with what it is for
+    listed = lines[at + 1 : at + 6]
+    # exactly the registry's skills, by name, each with what it is for; but
+    # for the guide of a connection's first conversation, which the first
+    # start points to and no start lists
     assert listed == [
-        f"- {skill.name}: {skill.summary}" for skill in REGISTRY.skills.values()
+        f"- {skill.name}: {skill.summary}"
+        for skill in REGISTRY.skills.values()
+        if skill.name != content_handlers.ONBOARDING_GUIDE
     ]
-    assert not lines[at + 7].startswith("- ")
+    assert content_handlers.ONBOARDING_GUIDE in REGISTRY.skills
+    assert not lines[at + 6].startswith("- ")
     assert host.guides() == [(s.name, s.summary) for s in REGISTRY.skills.values()]
     # the call the reply shows is one the registry accepts, with the blank
     # and with each name the reply lists, and it answers with that guide
@@ -262,7 +267,7 @@ def test_start_names_the_guides_between_the_hubs_and_the_next_line(
     # an empty line sets them off from the hubs, whose names people chose
     assert lines[at - 1] == "" and lines[at - 2].startswith('- "Dogs"')
     # an account with notes: the list is followed by the last line at once
-    assert lines[at + 7 :] == [lines[-1]] and lines[-1].startswith("next: ")
+    assert lines[at + 6 :] == [lines[-1]] and lines[-1].startswith("next: ")
 
 
 # ------------------------------------------------- a plain search and the skills
@@ -372,7 +377,9 @@ def test_a_connected_assistant_finds_and_reads_a_guide(fresh_db_url: str) -> Non
         (me.id,),
     )
     for skill in REGISTRY.skills.values():
-        assert f"- {skill.name}: {skill.summary}" in started.splitlines()
+        # every guide but the one the first start of a connection points to
+        listed = f"- {skill.name}: {skill.summary}" in started.splitlines()
+        assert listed == (skill.name != content_handlers.ONBOARDING_GUIDE)
     assert plain.startswith("[reticula]\n")
     assert plain.split("\n\n[skill]\n")[1].splitlines()[1] == line_of(
         REGISTRY.skills["share-a-hub"]

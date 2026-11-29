@@ -5,7 +5,13 @@ from __future__ import annotations
 from reticula_mcp import accounts, host, keystore, records
 from reticula_mcp.calls import call, guide
 from reticula_mcp.content import bootstrap
-from reticula_mcp.content.handlers import START_GUIDE_LIMIT, profile, short_id, start
+from reticula_mcp.content.handlers import (
+    ONBOARDING_GUIDE,
+    START_GUIDE_LIMIT,
+    profile,
+    short_id,
+    start,
+)
 from tests.content.fake_graph import FakeGraph, ensure_shared_visibility
 
 
@@ -77,8 +83,13 @@ def test_start_names_the_how_to_guides_and_hides_the_debug_hub(conn, make_accoun
     # for and, once, with the call that reads one
     head = lines.index(f"How-to guides of this server (read one with {guide()}):")
     listed = lines[head + 1 : lines.index("", head)]
-    assert listed == [f"- {name}: {summary}" for name, summary in host.guides()]
-    assert len(listed) == 6
+    # every guide but the one the first start of a connection points to
+    assert listed == [
+        f"- {name}: {summary}"
+        for name, summary in host.guides()
+        if name != ONBOARDING_GUIDE
+    ]
+    assert len(listed) == 5 and len(host.guides()) == 6
     assert guide() == 'get {"path": "skill/get", "name": "<name>"}'
     # no instruction note is listed any more: the starter is in the reply
     # itself and no other ships
@@ -108,7 +119,8 @@ def test_start_names_the_guides_on_an_instance_without_shipped_notes(
         f"How-to guides of this server (read one with {guide()}):" in out.splitlines()
     )
     for name, summary in host.guides():
-        assert f"- {name}: {summary}" in out.splitlines()
+        listed = f"- {name}: {summary}" in out.splitlines()
+        assert listed == (name != ONBOARDING_GUIDE)
 
 
 def test_start_names_no_guides_where_no_plugin_ships_one(

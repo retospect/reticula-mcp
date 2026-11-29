@@ -1152,7 +1152,8 @@ The following was measured up to 0.4.1, when the server downloaded a model at it
 | The key that signs the backups | `deploy/backup-signing.key`; the file that checks the signatures, `allowed_signers`, also on your own computer |
 | The key file that encrypts the accounts' private keys | `deploy/secrets/reticula.key`, which git ignores. Its copy belongs elsewhere, not beside the backups |
 | The identity of the Tailscale node of `compose.tailscale.yaml` | Docker volume `reticula_reticula-tailscale` |
-| Shipped instruction texts | inside the installed package; copied into the database when migrations run |
+| The starting instruction | inside the installed package; copied into the database when migrations run |
+| The how-to guides | inside the installed package, read from there; not in the database |
 
 ## Without Docker
 
@@ -1165,7 +1166,7 @@ reticula-mcp serve
 
 `serve` refuses to start when migrations are pending. `serve --migrate` applies them first. `serve --host H --port P` overrides `RETICULA_HOST` and `RETICULA_PORT`. The defaults are `127.0.0.1` and `8787`. Run the server under a process manager so it comes back after a reboot.
 
-`migrate` is safe to run any number of times. Besides applying schema files, it creates the system account (handle `reticula`, no password, cannot sign in) and loads the shipped instructions. The instructions are written as notes by the system account, in a hub that every account can read. It also creates the debug hub. A second run changes nothing. A new version of a shipped note is written only when its text changed in the release you installed.
+`migrate` is safe to run any number of times. Besides applying schema files, it creates the system account (handle `reticula`, no password, cannot sign in) and loads the starting instruction. It is written as a note by the system account, in a hub that every account can read. It also creates the debug hub. A second run changes nothing. A new version of a shipped note is written only when its text changed in the release you installed, and a shipped note whose text is no longer part of the release is deleted: since 0.6.0 the six how-to guides are files of the server, so the first `migrate` of 0.6.0 deletes the six how-to notes of an earlier version.
 
 The other commands on this page are the same without the `docker compose exec app` prefix. Back up with `pg_dump --format=custom "$RETICULA_DATABASE_URL"`, and restore with `pg_restore --no-owner --no-comments --single-transaction` into an empty database before the first `migrate`; the forms of these commands without Docker were not run.
 

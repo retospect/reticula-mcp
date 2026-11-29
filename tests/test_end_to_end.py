@@ -106,7 +106,7 @@ def test_two_people_share_a_hub_from_sign_up_to_revocation(
         # the one to read now; the call it names answers with that guide
         assert "- share-a-hub: give another person access" in first
         pointer = re.search(
-            r"^First time on this connection: read the guide get (\{.*\})"
+            r"^First time on this connection: read the instruction get (\{.*\})"
             r" and follow it once\.$",
             first,
             re.M,

@@ -22,13 +22,13 @@ from tests.auth_support import Assistant, run_mcp, start_live
 from tests.helpers import as_call
 
 POINTER = re.compile(
-    r"^First time on this connection: read the guide"
+    r"^First time on this connection: read the instruction"
     r' (get \{"path": "skill/get", "name": "([a-z-]+)"\})'
     r" and follow it once\.$",
     re.M,
 )
 LINE = (
-    "First time on this connection: read the guide"
+    "First time on this connection: read the instruction"
     ' get {"path": "skill/get", "name": "use-reticula-as-memory"}'
     " and follow it once."
 )
@@ -65,15 +65,17 @@ def test_the_first_start_of_a_connection_points_to_the_guide(
     lines = first.splitlines()
     assert lines[lines.index(LINE) + 1].startswith("next: ")
     # the line names a call that is accepted as it stands and that answers
-    # with the guide, which is also among the guides the same reply lists and
-    # is found by the search for skills
+    # with the guide, which is also found by the search for skills
     registry = host.build_registry()
     ((tool, arguments),) = registry.example_calls(LINE)
     bound = registry.resolve(tool, arguments)
     assert isinstance(bound, Bound) and bound.action.path == "skill/get"
     guide = bound.run(host.Call(conn, ana))
     assert guide.splitlines()[0] == f"# {TITLE}"
-    assert sum(ln.startswith(f"- {ONBOARDING_GUIDE}: ") for ln in lines) == 1
+    # it is pointed to and not listed among the guides, in the first start
+    # and in every later one
+    assert not any(ln.startswith(f"- {ONBOARDING_GUIDE}: ") for ln in lines)
+    assert f"- {ONBOARDING_GUIDE}: " not in again
     asked = registry.resolve("search", {"q": "memory", "t": "skill"})
     assert isinstance(asked, Bound)
     assert asked.run(host.Call(conn, ana)).startswith(f"- {ONBOARDING_GUIDE} (")

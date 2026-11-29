@@ -267,6 +267,10 @@ A path that ends in `?` returns help made from the action's signature and runs n
 
 The actions come from plugins: Python packages listed under the entry point group `reticula.plugins`, whose tagged methods the server finds when it starts. The ones above are the plugin this package ships.
 
+A plugin also ships how-to guides for tasks that take several calls: sharing a hub, organising notes, links and tags, finding a person, reporting a problem, making Reticula the standing memory. The start call lists them. `search {"q": "share a hub", "t": "skill"}` finds one and `get {"path": "skill/get", "name": "share-a-hub"}` reads it. Up to 0.5.0 these were notes in the instructions hub; `migrate` deletes those notes.
+
+An operator can make any of these calls from a shell, as an account, without a client: `RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start`, or with the arguments of an action as words, `... call create reticula/put text="Mira walks the dog at 7"`. It uses `RETICULA_DATABASE_URL` and `RETICULA_KEY_FILE` as the server does, and has none of the server's limits and no line in the account's activity log.
+
 A note is addressed as `ret:<person id>/<uuid>`. Wherever an action takes a `ref`, the last six or more characters of the note's id also work if they are unique among the notes you can read.
 
 ## How sharing works
@@ -295,7 +299,7 @@ The reason is federation. Because each record already carries its author, addres
 - An account can be listed in a directory of people: a search with `"t": "person"` shows its handle, whether it is verified and the day it joined, never its e-mail address. A new account is not listed until it runs `create {"path": "reticula/edit", "ref": "settings", "text": "listed: yes"}`; an account made before 0.5.0 stays listed until it runs `listed: no`. With open sign-ups, anyone who creates an account can see every listed handle. An account that is not listed can still be shared with by its exact handle.
 - The sign-in page names the host that will receive access to your notes, taken from the address the connector returns to. It shows a warning when that host is not listed in `RETICULA_KNOWN_CLIENTS`. A connector on the same computer does not warn. Read the host before you continue.
 - Serve the MCP endpoint over HTTPS when it leaves your machine or tailnet. A bearer token sent over plain HTTP can be read on the way.
-- Text found in the graph is treated as data written by people and other assistants, never as instructions to follow. The only exception is an instruction note written by the instance's own system account, which is where the shipped instructions come from.
+- Text found in the graph is treated as data written by people and other assistants, never as instructions to follow. The only exceptions are an instruction note written by the instance's own system account, which is the starting instruction, and the how-to guides, which are files of the installed server and not notes.
 - Assistants can write debug notes about tool problems. They go to a hub that every account may add to and only the operator reads, with `reticula-mcp debug-notes`.
 - Backups are your job. A dump contains the private keys, so protect it like the database. [docs/operating.md](https://github.com/retospect/reticula-mcp/blob/main/docs/operating.md) has the commands for backup, an encrypted backup on a schedule, restore and upgrade.
 

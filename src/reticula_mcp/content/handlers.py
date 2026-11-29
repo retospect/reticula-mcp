@@ -341,7 +341,8 @@ def _guide_lines() -> list[str]:
     with the call that reads one."""
     from reticula_mcp import host
 
-    guides = host.guides()
+    # the guide of the first conversation is pointed to, not listed
+    guides = [g for g in host.guides() if g[0] != ONBOARDING_GUIDE]
     if not guides:
         return []
     # after an empty line: the lines above are hubs whose names other people
@@ -405,7 +406,7 @@ def _onboarding_lines(conn: Conn, viewer: Account) -> list[str]:
     if not connection.first_onboarding(conn, viewer.id):
         return []
     return [
-        f"First time on this connection: read the guide {guide(ONBOARDING_GUIDE)}"
+        f"First time on this connection: read the instruction {guide(ONBOARDING_GUIDE)}"
         " and follow it once."
     ]
 
