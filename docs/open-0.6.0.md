@@ -8,9 +8,9 @@ Branch `path-tools`, nothing pushed. The library is `../mcp-dispatch` (MIT, publ
 
 **Published.** `mcp-dispatch` 0.1.1 is on PyPI (tag `v0.1.1`, publish run green). 0.1.0 was tagged and never published; its tag is still on GitHub. The library's `main` is pushed. Committed there and not pushed (`c5107cd`): `docs/services.md`, `docs/services-tried.sql` beside it (what the specification marks as tried and measured, to run again) and a paragraph in `AGENTS.md`. It is a specification of 29 Nov, services for plugins, with nothing of it built ("Not built", below). Reto, 29 Nov, on what comes after this file is updated: "we'll take it from there."
 
-**The stateless plugin package** is `../precis-static` (Reto: the name stays), two commits, no remote. Plugins `calc`, `time`, `random`, `chem` for any mcp-dispatch host, also listed under `reticula.plugins`; three how-to guides; 1549 tests at the last full run. Its `uv.lock` is changed and not committed (the library at 0.1.1, from the checkout). Try it: `cd ../precis-static && uv run mcp-dispatch call get calc/eval "q=3 ft to m"`. Its `calc` walks an expression as a syntax tree and never calls `eval`; that interpreter has had no red-team pass of its own, and time and memory are not bounded.
+**The stateless plugin package** is `../precis-static` (Reto: the name stays), three commits, no remote. Plugins `calc`, `time`, `random`, `chem` for any mcp-dispatch host, also listed under `reticula.plugins`; three how-to guides; 1549 tests at the last full run. Try it: `cd ../precis-static && uv run mcp-dispatch call get calc/eval "q=3 ft to m"`. Its `calc` walks an expression as a syntax tree and never calls `eval`; that interpreter has had no red-team pass of its own, and time and memory are not bounded.
 
-**Not switched to PyPI yet.** Reticula and precis-static still take the library from `../mcp-dispatch` (`[tool.uv.sources]`). To do: require `mcp-dispatch>=0.1.1,<0.2` (the upper bound moves only when the library's interface changes), drop the path source, `uv lock`; for Reticula also pin the release in `deploy/requirements.txt` and run `scripts/check-wheel`. Three sentences say that the library is not on PyPI and go with the switch: `AGENTS.md` ("Until `mcp-dispatch` 0.1.0 is on PyPI"), the comment above `[tool.uv.sources]` in `pyproject.toml`, and the same comment in `../precis-static/pyproject.toml`.
+**On the published library.** Reticula (`020ce10`) and precis-static (`be11ed6`) require `mcp-dispatch>=0.1.1,<0.2` from PyPI; the path source is gone from both, and `deploy/requirements.txt` pins the release by hash. After it: Reticula 3741 passed, 19 skipped, `scripts/check-wheel` ok on a wheel of this tree; precis-static 1549 passed. Not seen: the Check run on GitHub, since nothing is pushed. To try a change of the library here before it is released, `AGENTS.md` ("The tools") says how.
 
 **Reticula's working tree** is clean. The second session of 29 Nov is committed: Reto's rulings recorded in `AGENTS.md`, the tests that go through the server rewritten to send the real call (the helper `as_call` is gone), this file cut down, and `docs/archive/`. The full suite ran after the code changes: 3741 passed, 19 skipped, ruff and mypy clean. `uv.lock` (the library at 0.1.1, still from the checkout) is a commit of its own; that change is not from that session. A local branch `trial/w`, an arm of the trials of 29 Nov, is left over; no worktree hangs on it.
 
@@ -18,7 +18,8 @@ Branch `path-tools`, nothing pushed. The library is `../mcp-dispatch` (MIT, publ
 
 **Decided by Reto on 29 Nov.**
 
-- Skills are found by meaning: the library embeds them with fastembed by default, with an opt-out. No custom embedder for now.
+- Skills are found by meaning: the library embeds them with fastembed by default, with an opt-out. No custom embedder for now. Ruled later that day: fastembed is a dependency of the library and not an extra, and the opt-out is at run time; the model is `BAAI/bge-base-en-v1.5`, as for Reticula's notes; it is loaded at the first search, and when it cannot be, the search goes by words and says so in one line.
+- The switch to the published library comes first (done, above).
 - `random/slug` mints random characters. The words-for-a-number code of precis (`handle_words`) was not copied; it would fit.
 - For the services for plugins (`../mcp-dispatch/docs/services.md`, where each is quoted): a plugin whose need is not met answers "not set up here" and does not stop the host; no command prints a secret; the key that seals the secrets is named by its path, never given as a value; Postgres is the one backend, with psycopg and plain SQL and no ORM; each service is a package of its own and the library gets only the mechanism; the names Reto owns on PyPI are free to use where the purpose is the same.
 
@@ -28,17 +29,18 @@ Branch `path-tools`, nothing pushed. The library is `../mcp-dispatch` (MIT, publ
 - `mcp-dispatch help` prints aligned tables for a person, with a flag for the exact text an assistant gets; the text for assistants stays compact.
 - `calc` and `time` are split from one `__init__.py` each into modules; the plugin class stays in the package folder, because `skills/` is looked for beside it.
 
-**Next, in this order.**
+**Next: four pieces, briefed for Codex.** `../codex-work/` (set up 29 Nov, not a repository) holds a clone for each, with its suite green, a brief for each (`codex-sol-brief-<n>-<name>.md`) and a `README.md` with the commands, the proposed model and effort, and what is left for integration. No run was started.
 
-1. Skill search by meaning in the library: title, summary and each `answers` line embedded, ranked by the closest; word overlap as tie-breaker and when opted out. Open inside it: when the model is loaded (at start, or at the first search) and what happens when it cannot be (no network): the builder would load at the first search and fall back to words with a line that says so. The bar for naming a guide in a plain search becomes a similarity, chosen from paraphrase tests. The library's `AGENTS.md` ("Not built") still says "a host's embedder" and is corrected with this step.
-2. Terminal tables for `mcp-dispatch help`.
-3. The file split of `calc` and `time`.
-4. Reticula and precis-static on the published library.
-5. A second red-team pass on calc's interpreter.
+1. Skill search by meaning in the library (clone `dispatch-skill-meaning`, branch `skill-meaning`): title, summary and each `answers` line embedded, ranked by the closest; word overlap as tie-breaker, when opted out and when the model is missing. The bar for naming a guide in a plain search becomes a similarity, chosen from paraphrase tests the brief asks for. The library's `AGENTS.md` is corrected with it ("Core has one dependency", "a host's embedder").
+2. Terminal tables for `mcp-dispatch help` (clone `dispatch-help-tables`, branch `help-tables`). The flag for the exact text is `--exact` in the brief; no word from Reto on the name, nor on which of the two is the default.
+3. The file split of `calc` and `time` (clone `static-calc`, branch `calc-split`).
+4. A second red-team pass on calc's interpreter (the same clone, after 3, branch `calc-red-team`).
+
+1, 2 and 3 can run at the same time. Then, here: the branches fetched back and merged; the texts that 1 and 2 change listed for a trial; the library released (0.1.2, or 0.2.0 because fastembed now comes with it: Reto's to say); Reticula's lock, `deploy/requirements.txt` and its tests and sentences on the two-word rule (`tests/test_skills.py`, `tests/test_dispatch_tools.py`, `AGENTS.md`, `CHANGELOG.md`) moved to it.
 
 ## Before this branch can be merged or deployed
 
-- **The library from PyPI**, not from the checkout beside this one: the steps are under "Not switched to PyPI yet" above. Until then `uv sync --locked` in CI, `scripts/check-wheel` and the image cannot get it.
+- **The library's next release**, if skill search by meaning is to be in 0.6.0: Reticula is on 0.1.1 from PyPI, which matches skills by words. The image then needs nothing new: it holds bge-base already.
 - **The version** is still `0.6.0.dev0`, the changelog's heading is "Unreleased", and `path-tools` is not merged. The upgrade note for 0.6.0 is written (`docs/operating.md`, "Upgrade"); its steps were not run with `docker compose` ("Not verified", below).
 
 ## Waiting for a decision by Reto
