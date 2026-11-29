@@ -116,7 +116,8 @@ DESCRIPTIONS = {
 }
 
 SEARCH_DESCRIPTION = (
-    "Search the notes and hubs the person may read, by words and by meaning."
+    "Search the notes and hubs the person may read, by words and by meaning,"
+    ' after `get` {"path": "reticula/start"} has begun the conversation.'
     " Changes nothing. The call is one JSON object and takes no path: `q` is what"
     ' to look for and `t` narrows it to one kind, e.g. {"q": "dog walking"}, or'
     ' {"q": "", "t": "hub"} to list the hubs. {"path": "search?"} shows every'
