@@ -2,35 +2,37 @@
 
 Written 28 Nov 2026 (UTC) at the end of a design-and-build session with Reto, as the place to resume from. It lists what is undecided, what is not built and what is not verified. What was built is described in `AGENTS.md` (section "The tools") and `CHANGELOG.md` (Unreleased).
 
-## State of the work (28 Nov 2026, night; resume here)
+## State of the work (29 Nov 2026; resume here)
 
-**reticula-mcp, branch `path-tools`, nothing pushed.**
+**One thing is left that needs Reto: PyPI refused the upload of `mcp-dispatch` 0.1.0.** Everything else on the list of 28 Nov is done. Reto's answers of 29 Nov, asked once before the work: publish (create the repository, push, tag), run the model trials with a cap of 25 USD, make `mcp-dispatch call` work on Reticula, amend the damaged commit message.
 
-- `5b3264d`: the four tools over one dispatcher, as the first session left them.
-- `4e88579`: five tools. The search is a tool of its own, `search`, and takes no path; the tools are the host's and a tag names one; a plugin that cannot be loaded stops the start. Its commit message lost three path names to the shell and ends in a stray `EOF`; the commit itself is whole.
-- After it, "Reticula is a host of mcp-dispatch": `src/reticula_mcp/dispatch/` and `tests/test_dispatch_registry.py` are gone, the dispatcher is the library. `host.py` builds a `Dispatch` (`dispatch()`: Reticula's tools, the plugins under `reticula.plugins`, the instructions as the initial message) and mounts it on the server. `uv run mcp-dispatch check` passes and compares the paths with `tests/contract/actions.json`; a test runs the same check. 3650 passed, 19 skipped, ruff and mypy clean; `scripts/smoke` (14 steps) and `scripts/oauth-client-check` (12 steps) passed against a live server. The tools, the paths and their arguments did not change (`tests/contract/` is as before).
-- The builder's guide is `uv run mcp-dispatch guide`; `agent_instructions/write-a-published-method.md` holds only what is Reticula's own (`Call`, the entry point group, `calls.call`, the contract, the trials).
+**mcp-dispatch** (`../mcp-dispatch`, MIT, branch `main`).
+
+- Public at https://github.com/retospect/mcp-dispatch, `main` pushed, the check workflow green.
+- The tag `v0.1.0` is pushed. Its workflow run passed the checks and the build and failed at the last step: PyPI answered `invalid-publisher: valid token, but no corresponding publisher`. The claims it sent: repository `retospect/mcp-dispatch`, workflow `workflow.yml`, no environment. So the pending publisher on PyPI does not match one of these three (Reticula's own publisher has the environment `pypi`; this workflow names none), or it is not saved. Once it matches, `gh run rerun --failed` on that run in `../mcp-dispatch` publishes; no new tag is needed. If the publisher wants an environment, the publish job of `.github/workflows/workflow.yml` needs `environment: pypi`, which is a change to that file and so Reto's word, and a new tag.
+- What 0.1.0 holds beyond the state of 28 Nov: `mcp-dispatch call` enters a host's context once for each call, so a refused call rolls back; a search that names no kind names a how-to guide only when it shares two words with what was asked, three at most, under a line that says what they are; `mcp_dispatch.trials`, the runner for trials, in the package (a session with the tools of an MCP server and nothing else, a system prompt, a conversation resumed for its next turn, an end after the first answered call); the host guide says that a call which has to come first is named in the search's description too. 608 tests.
+- Four pull requests of dependabot are open there (versions of the actions). Its update of `mcp` to 2.3.0 fails, which is right: see "Not verified".
+
+**reticula-mcp, branch `path-tools`, nothing pushed.** The commits after "Reticula is a host of mcp-dispatch":
+
+- **How-tos are skills.** The six how-to notes are markdown files with a header in `plugins/reticula/skills/`, with the generated index. `start` lists five of them by name with a line each; the sixth, on standing memory, is pointed to by the first `start` of a connection. The starter stays a note and names the search for skills. `migrate` deletes the how-to notes of an instance that has them (`content/bootstrap.py`: a shipped instruction whose file is gone is tombstoned).
+- **`uv run mcp-dispatch call ...` works on Reticula** (`host.shell`): the account is the one `RETICULA_AS` names, each call has its own transaction.
+- **The trial kit**, `trials/kit.py` over the library's runner: arms are commits, each with a worktree, an environment, a database and a server; scenarios 3, 4, 18 and 22 and five ways to ask for an edit; rows in `trials/results/reticula.jsonl`.
+- **The trials were run**: 1,530 runs, 24.11 USD, Haiku and Sonnet, beside 0.5.0. The record is `docs/trials.md`, "The five tools of 0.6.0". Four changes to texts came out of them and are in:
+  1. the search's description says it comes after the start call (`start` first in scenario 4 on Haiku: 58 of 90 before, 90 of 90 with it; with the search as a path of `get` it had been 89 of 90);
+  2. the description of `destroy` carries the sentences of 0.5.0's `delete` on what to delete (the note with the date kept in 30 of 30, against 23 of 30);
+  3. the first `start` of a connection says "read the instruction" again and the guide on standing memory is not listed among the how-to guides (the question asked in 22 of 24 runs of scenario 18, against 15);
+  4. the line of the guide on finding a person says when it is for, and the guide on sharing says that `read` is for when the person asks (the first read in 0 of 30 shares, against 28).
+- As it ships, on the gate: `start` first in 132 of 132 new conversations on Haiku (0.5.0: 125 of 132) and 33 of 33 on Sonnet; everything a scenario asks for held in 48 of 48 Haiku runs (0.5.0: 47 of 48) and 12 of 12 Sonnet runs.
+- 3741 passed, 19 skipped, ruff and mypy clean; `scripts/smoke` (14 steps) and `scripts/oauth-client-check` (12 steps) passed against a live server of this tree; a database made and used by 0.5.0 as released was migrated and served by it (`docs/operating.md`, Upgrade).
+- The message of the commit "Five tools: ..." is whole again (it is `9d4a748` now; the commits after it have new hashes).
 
 **Before this branch can be merged or deployed.**
 
-- `mcp-dispatch` is not on PyPI. `pyproject.toml` takes it from the checkout beside this one (`[tool.uv.sources]`), so `uv sync --locked` in CI, `scripts/check-wheel` (it installs the wheel into an empty environment) and the image (`deploy/requirements.txt`, pinned by hash) cannot get it. Once 0.1.0 is published: remove that table, run `uv lock`, add the release to `deploy/requirements.txt`.
-- The model trials of the 0.6.0 texts (below, "Not verified").
+- `mcp-dispatch` on PyPI (above). `pyproject.toml` still takes it from the checkout beside this one (`[tool.uv.sources]`), so `uv sync --locked` in CI, `scripts/check-wheel` (its last step installs the wheel into an empty environment) and the image (`deploy/requirements.txt`, pinned by hash) cannot get it. Once 0.1.0 is there: remove that table, set the requirement to `mcp-dispatch[mcp]>=0.1.0,<0.2`, run `uv lock`, add the release with its hashes to `deploy/requirements.txt`, and run `scripts/check-wheel`.
+- The version is still `0.6.0.dev0`.
 
-**mcp-dispatch, a repository of its own at `../mcp-dispatch`, four commits on `main`, nothing pushed or tagged.**
-
-- Licence: MIT (Reto, 28 Nov 2026: "Ok MIT it is"). He wants it to become a reference that many build on; a plugin or host that imports an AGPL library would have to be open itself. Reticula stays AGPL-3.0-or-later.
-- PyPI: a pending trusted publisher for the project `mcp-dispatch`, repository `retospect/mcp-dispatch`, workflow `workflow.yml` (set up by Reto). The workflow files are written.
-- What it holds: the dispatcher without any import of Reticula; `Dispatch`, a host in a few lines (tools, `find_plugins`, `add`, `add_initial_message` with a limit of 2000 characters, `skill`, `best_skills`, `server`, `mount`); skills as markdown files with a header (`title`, `summary`, `answers`) and a generated `skills/index.json`; the command line `mcp-dispatch guide | guide host | check | update | help <path> | call <tool> [<path>] [<key>=<value> ...]`. The guides ship in the wheel (`agent_instructions/plugin.md`, `host.md`). README for a person, `AGENTS.md` for work on the library, with a list "Known and open".
-- Tests: 595, written for the most part by two passes of a subagent that also reported the defects the passes found; those are fixed and pinned.
-- **The command line that calls actions** is built in the library: `mcp-dispatch call create shelf/add title=Dune` makes the call an assistant would make. A host names what its actions get as `call`. Reticula names none, so `uv run mcp-dispatch call ...` here answers that the action got no `call`; `check` and `help` work. To make it work, Reticula would name a function that opens a connection and a transaction, sets up the key store and says who is calling: that is a new way for an operator to act as an account and is Reto's to decide.
-
-**The trial of the guide** (`../mcp-dispatch/trials/README.md` has the record; rows in `trials/results/guide.jsonl`).
-
-- A fresh assistant (`claude -p`, none of the machine's settings) gets a small host project with no plugin, whose `AGENTS.md` has the one line that points to `mcp-dispatch guide`, and one request as a person would make it. Judged from what it left.
-- Pilot, 4 runs: all done; both Haiku runs wrote a blank for a number in a skill's example call (`"count": <how many>`), which is not JSON.
-- Round one, 48 runs, two arms interleaved, 12 per arm and model, 3.13 USD: the guide as it was against a guide that says how a blank is written and whose example is one plugin that passes. All 48 finished and read the guide first. Runs in which no check ever named a problem: 16 of 24 against 24 of 24; on Haiku 5 of 12 against 12 of 12. The better guide is the one in the library now.
-
-**Said by Reto in this session and built or still to build.** The guide is for assistants, the README for people, and the guide does not live under `.devin/`. A host is set up in a few lines (his sketch: the verbs, find the modules, add parts to the initial message, serve). The initial context stays small. For precis, one or two skills and one or two fisheyes are handed to an agent at the start, chosen by the router or hardwired, and may come from the database: that is the answer of a first action, since a server has one initial message (`registry.best_skills` picks them). Subagents are used for tests. "The commandline interface kind of falls out from the exposed methods": built as `mcp-dispatch call`.
+**Said by Reto and built** (28 Nov): the guide is for assistants, the README for people, and the guide does not live under `.devin/`. A host is set up in a few lines. The initial context stays small. For precis, one or two skills and one or two fisheyes are handed to an agent at the start, chosen by the router or hardwired: that is the answer of a first action (`registry.best_skills` picks them). Subagents are used for tests. "The commandline interface kind of falls out from the exposed methods": `mcp-dispatch call`.
 
 ## Answered by Reto on 28 Nov 2026 (second session)
 
@@ -50,38 +52,42 @@ His words are quoted. The reading under each is the builder's; what is marked "t
 2. **`share` asks like `destroy`.** The `share` tool carries the "destructive" annotation so that clients prompt before it. Confirm or drop.
 3. **`include_superseded`** is the one long argument name left beside `t`, `q` and `hops`. Shorten it or keep it.
 4. **A list in `t`** for the same words in several kinds. Today `t` is one kind and several kinds are several calls in one `calls` list; a list is refused with that hint. Not built.
-5. **Search without `t` and skills.** Without `t` every package answers whose search takes the arguments. The shipped plugin ships no skill, so today only notes answer. Once a plugin ships skills they appear in every plain search: wanted, or only with `"t": "skill"`?
-6. **One home for how-tos** (answered above, one point to confirm)**.** Reticula's how-tos are instruction notes (content lane, signed, in the database). Plugins ship skills as files beside their code. The three skills first written for the shipped plugin were removed as duplicates. Decide whether the instruction notes move to skills, or stay.
+5. **Search without `t` and skills** (built on the builder's reading; to confirm)**.** Without `t` every package answers whose search takes the arguments. The shipped plugin ships skills now. Built: in such a search a guide is named only when it shares two words with what was asked, three at most, after the notes; otherwise the answer is the search of the notes, unchanged. The bar is a guess and has been through no trial of its own. The other answer would be: guides only with `"t": "skill"`.
+6. **One home for how-tos** (done)**.** The how-tos are skills of the shipped plugin; the starter is a note. Two things follow that Reto has not ruled on: the hub "Reticula instructions" now holds one note, which `start` prints in full anyway, and is still listed among the hubs shared with the person; and the id of a deleted how-to note answers "withdrawn" with no pointer to the guide.
 7. **Batch.** Up to 20 calls, each in its own transaction, no all-or-nothing. Both are the builder's reading of "runs each and reports on all".
 8. **Tests still name handlers.** MCP-level tests call `as_call("put", {...})` (`tests/helpers.py`), which turns a handler's name and arguments into the real call. Rewrite the call sites, or keep the helper.
 9. **Where the dispatcher lives** (done)**.** A repository of its own, `../mcp-dispatch`, named `mcp-dispatch`, MIT; Reticula depends on it. One distribution: what a plugin imports needs pydantic only, what a host serves with is behind the extra `mcp`.
-10. **Where the trial harness lives** (answered above)**:** this repo, or shared with precis (which has `scripts/skill-eval`).
+10. **Where the trial harness lives** (done)**:** the runner is `mcp_dispatch.trials`, in the library's wheel; Reticula's kit is `trials/kit.py`; the library's own kit, for its guides, is its `trials/guide/kit.py`.
+11. **The search as a tool, or as a path of `get`.** Reto ruled it a tool (28 Nov). Measured on 29 Nov: as a path it kept `start` first in 89 of 90 conversations of scenario 4 with no word about it; as a tool it needs a clause in its description, and has 90 of 90 with it. Both hold. The tool rests on that clause; a host that builds on the library is told so in the host guide.
+12. **A share that reads three guides first.** How-tos are read far more often as skills than as notes (the guide on sharing before 30 of 30 shares, against 11). That costs four calls a share and, before the wording was changed, came with 4 of 138 shares that were read-only or stopped to ask. Whether `start` should list the guides with a line each, or by name only, is open.
 
 ## Not built
 
 - **Core does not store what an action returns** (precis `me803106`). The shipped plugin writes through the lane handlers. Until this exists a plugin has no clean way to store a new kind.
 - **A result object.** Agreed in outline: an action returns one object with text, tables, a list of hints, warnings and, for a write, what to store; a bare string stays allowed. Hints are plain text naming the exact call (`calls.call(...)`), since there is one call syntax now. An error should be able to carry the same hints; `errors.py` takes one string today.
 - **Tables** rendered in one place (TOON for MCP, text or CSV on a command line). Whether TOON reads better or costs fewer tokens than a markdown table is not measured.
-- **A command line over the same registry** is built in the library (`mcp-dispatch call`). Not built: Reticula's side of it, what an action gets as `call` there (see "State of the work").
+- **A command line over the same registry** is built (`mcp-dispatch call`, and `host.shell` for Reticula). It makes one call a command; there is no shell that stays open, and no way to act for an account without the database URL and the key file.
 - **Plugin tables and migrations.**
 - **The kind check:** `kinds` on an action is shown in help; core does not check an id's kind against it (`me804046`).
 - **One ranked search across packages** (`me802963`): packages answer one after the other, each under its name.
+- **In the trial kit**: sessions ended after their first call (the runner can; a Haiku conversation costs a fifth of a cent, so whole runs were run); a mock server made from the registry; the other 40 scenarios; a grader for what the person was told; clients other than Claude Code.
 - **Skill search by meaning.** Skills are matched by word overlap. Proposed: each skill carries a title, a one-line summary and three to six `answers:` (questions in the words a person would use), each embedded on its own; the body is indexed for keywords only. Precis skill files already have this front matter.
 - **Binary and typed content.** Everything in and out is text. MCP results can carry images, audio and embedded resources with a MIME type; arguments cannot. Structured JSON results stay off in `server.py`.
 - **Contract version for plugins:** a plugin should say which version of the contract it was written for (precis does this with `plugin_api`).
 
 ## Not verified
 
-- **No model trial of 0.6.0.** Every text an assistant reads changed: the instructions, the four tool descriptions, the starter, the how-tos, every `next:` line, and the first answer of `delete`, which had been trialled word for word. The rule in `AGENTS.md` (scenario 3, and 4, 18 and 22, on Haiku and Sonnet) has not been met.
-- **No upgrade of an existing 0.5.0 database.** By the docstring of `content/bootstrap.py` the instruction notes get a new version on `migrate` when their text changed; this was not run. Activity rows written before keep the old tool names.
-- **The MCP glue reaches into a private part of the SDK** (`mcp._tool_manager._tools`, a subclass of its `Tool`). There is an open dependabot branch for `mcp` 2.3.0; whether the glue survives it is not checked.
-- **`search` as a fifth tool against `start` first.** A tool called `search` is an obvious first call, and `start` first is the count these texts lost most easily (`docs/trials.md`, rounds ten and fourteen). To be run as two arms: the search as a tool, and as a path through `get`.
-- **Which clients pass extra keys** beside `path` to a tool whose schema declares only `path` and `calls` with `additionalProperties: true`. Works with the MCP Python SDK client; not tried with Claude Code, claude.ai, Codex or Kimi.
+- **The client's own prompt.** Every run of 29 Nov had the system prompt of a chat application. Round ten found that Haiku skips `start` most with the client's own prompt; that setting was not run on 0.6.0 (`--setting client` runs it).
+- **Models other than Haiku 5.5 and Sonnet 5.5**, and Sonnet with 9 runs an arm on the gate.
+- **The question about standing memory in a conversation about something else** (scenario 22): asked in 5 or 6 of 12 first conversations on 0.6.0. `docs/trials.md`, "Still open".
+- **An upgrade with `docker compose` and the image of 0.6.0**, and with assistants connected. Tried: a database made and used by 0.5.0 as released, migrated and served by this tree outside Docker; and that the standing line of 0.5.0 ("call its start tool") still brings the start call first (40 of 40 on Haiku).
+- **`mcp` 2.x.** Checked on 29 Nov: with `mcp` 2.3.0 the glue does not load (`mcp.server.fastmcp` is gone; FastMCP was renamed and other APIs changed). The requirement `mcp>=1.30,<2` is right, in the library and here, and a port to 2.x is work of its own. The glue also reaches into a private part of the 1.x SDK (`mcp._tool_manager._tools`).
+- **Which clients pass extra keys** beside `path` to a tool whose schema declares only `path` and `calls` with `additionalProperties: true`. Works with the MCP Python SDK client and with Claude Code 2.1.326 (every run of the trials). Not tried with claude.ai, Codex or Kimi.
 - **Claims carried over from the 27 Nov design notes** and still unchecked: the token cost of short against long argument names; how clients treat tool results that look like tool calls.
 
-## The trial harness (the runner is built in the library; Reticula's kit is not)
+## The trial harness (built: the runner in the library, the kit in `trials/`)
 
-What exists: the method and 49 scenarios in `docs/trials.md` (the code that ran them is not in the repo); precis's `scripts/skill-eval` (YAML cases, a free replay runner, an executed runner over `claude -p`, cost caps, per-model reports, paired conditions). `claude`, `codex` and `kimi` are installed on Reto's machine.
+What was agreed in outline on 28 Nov, kept as the record; what is built of it is in `trials/README.md` and what is not is under "Not built". What existed before: the method and 49 scenarios in `docs/trials.md` (the code that ran them is not in the repo); precis's `scripts/skill-eval` (YAML cases, a free replay runner, an executed runner over `claude -p`, cost caps, per-model reports, paired conditions). `claude`, `codex` and `kimi` are installed on Reto's machine.
 
 Agreed in outline:
 
@@ -97,16 +103,16 @@ Agreed in outline:
 
 Open for the harness:
 
-- Time and cost per run of a Reticula scenario are not known; `docs/trials.md` records neither. The guide trial of the library measured its own: a Haiku run about a cent and a minute, a Sonnet run 12 cents and 40 seconds, four runs at a time without a rate limit being met.
+- Time and cost per run are known now: the four gate scenarios cost 4 cents on Haiku and 60 cents on Sonnet and take 80 to 95 seconds one after the other; a batch of 360 Haiku runs took 25 minutes with eight at a time, and no rate limit was met.
 - Whether `claude -p --max-turns 1` stops cleanly after the first tool call; reading the stream and ending the session is the safe way.
 - Provider rate limits for runs in parallel.
-- A batch uses Reto's Claude account. The guide trial ran on his word ("do that experiment"); a batch of Reticula scenarios is not run without his go-ahead.
+- A batch uses Reto's Claude account. The batches of 29 Nov ran on his word, with a cap of 25 USD, and spent 24.11; a further batch needs his word again.
 
-## Next steps, in the order discussed
+## Next steps
 
-1. Confirm the items under "Waiting for a decision" that block others: 1, 6, 9, 10.
-2. Build the harness's first slice: scenario 3 and the five edit cases, two arms, Haiku, fishing and full runs, rows stored; measure time and cost.
-3. Run the gate scenarios on the 0.6.0 texts.
-4. The result object with hints and tables; then storing what an action returns.
-5. Publish `mcp-dispatch` 0.1.0, then take the path source out of `pyproject.toml` and pin the release for the image.
+1. Reto: make the pending publisher on PyPI match (repository `retospect/mcp-dispatch`, workflow `workflow.yml`, no environment), then `gh run rerun --failed` in `../mcp-dispatch`. Then here: take the path source out of `pyproject.toml`, lock, pin the release for the image, `scripts/check-wheel`.
+2. Reto: confirm or change the builder's readings under "Waiting for a decision" (1, 2, 3, 4, 5, 7, 8, 12).
+3. Release 0.6.0: the version, the upgrade note with `docker compose`, the merge of `path-tools`.
+4. The gate with the client's own prompt, before or soon after the release.
+5. The result object with hints and tables; then storing what an action returns.
 6. Federation, after 0.6.0.

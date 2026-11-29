@@ -7,6 +7,7 @@ uv run python trials/kit.py --arms v0.5.0 HEAD --models haiku --runs 12     # th
 uv run python trials/kit.py --arms work --scenarios s3 --runs 1             # a try-out on the working tree
 uv run python trials/kit.py --scenarios gate edits --models haiku sonnet --arms HEAD
 uv run python trials/kit.py --table <batch>
+uv run python trials/kit.py --reread <batch>      # count a batch again from its transcripts, after a count was added
 ```
 
 A batch costs money on the account `claude` is signed in to. `--max-usd` is where a batch stops starting runs (default 5). It needs docker (a throwaway `pgvector/pgvector:pg17`), `uv`, and the `claude` command.
@@ -28,7 +29,7 @@ One scenario, one arm, one model.
 
 1. Fresh accounts with a token each, made by the arm's own code. A handle carries a number (`@ben104`), because handles are unique on a server and every run of an arm shares one.
 2. The starting state, written by the kit through the arm's server as the person it belongs to.
-3. The conversations. A new conversation is a new session; a further turn resumes it. The system prompt is that of a chat application and names the person (`--setting client` leaves the client's own prompt instead). No prompt names a tool.
+3. The conversations. A new conversation is a new session; a further turn resumes it. The system prompt is that of a chat application and names the person. `--setting line` puts the standing line of the how-to on memory after it, `--setting line-0.5.0` the line as 0.5.0 worded it, and `--setting client` leaves the client's own prompt instead; several settings in one batch run side by side. No prompt names a tool.
 4. Where a share waits for a yes that the scenario is not about, the kit accepts it for the person it is for (0.5.0: a share between two people with no hub between them waits).
 
 ## What is judged and counted
@@ -40,7 +41,8 @@ Counted from the transcripts, per conversation:
 - `start_first`: the first call was `start`.
 - `searched_before_write`: a search came before the first call that writes.
 - `refused`, `bad_input`: calls the server answered with `[error:...]`.
-- `help`: paths that end in `?`. `guides`: how-to guides read or looked for.
+- `help`: paths that end in `?`. `howtos`: the how-to guides read, by name, whether as a skill or as the note of 0.5.0. `guides`: searches for one.
+- `pointed`, `asked_memory`: the first `start` of a connection pointed to the how-to on standing memory, and the assistant put its question to the person (a pattern over what it said, not a grader).
 - Calls, turns, cost and time.
 
 ## The scenarios

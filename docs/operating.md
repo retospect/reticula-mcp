@@ -670,6 +670,22 @@ Both ways were rehearsed on 2026-11-26, on copies of a running 0.4.1 instance wi
 
 Not tried: the account page through Tailscale Funnel, and the way back, which is the dump of step 1 (from 0.4.1) or the backup before the upgrade (from 0.4.3).
 
+0.6.0 adds no migration. From 0.5.0, move the clone and run steps 3 and 4 above. The first start, or `reticula-mcp migrate`, prints `schema is up to date` and changes the shipped notes: the starting instruction gets a new version, and the six how-to notes are deleted, because the how-to guides are files of the server from this version on.
+
+What changes for the people who use the server:
+
+- The nine tools are five: `get`, `search`, `create`, `destroy` and `share`. A connected assistant has to read the tool list again, which most clients do when the connection is opened anew, and a permission the person gave for one of the old tools ("always allow `put`") is gone. A client that asks per tool now asks per kind of risk: reading, writing, deleting, sharing.
+- A call names a path: what was `put(text="...")` is `create {"path": "reticula/put", "text": "..."}`. Nothing translates the old calls. An assistant whose own memory holds an old call is refused with the name of the tool that takes it.
+- The how-to guides are read with `get {"path": "skill/get", "name": "share-a-hub"}` and are no longer notes in the hub "Reticula instructions", which now holds the starting instruction alone. The id of an old how-to note answers as deleted.
+- The line a person pasted into an app's instructions under an earlier version says "call its start tool at the beginning of every conversation". There is no tool of that name any more: the start call is `get` with the path `reticula/start`, which the server's own instructions say. The old line still works: with it in the app's instructions, Haiku began 40 of 40 new conversations with the start call, as with the line `/connect` shows now (`docs/trials.md`, "The five tools of 0.6.0"). People who paste it anew should take the new one.
+- The activity log names a call by its path (`reticula/put`, `search`). Rows written before keep the old tool names.
+
+No setting is new.
+
+Tried on 29 Nov 2026: a database made and used by 0.5.0 as released (an account, a hub, a note in it, a share that waits), then `reticula-mcp migrate` and `serve` of 0.6.0 on it, outside Docker. The six how-to notes were deleted and their vectors with them, the starting instruction had a new version, and the record log grew by those seven records; a second `migrate` changed nothing. The note and the hub of 0.5.0 were found, read and edited through the five tools, and the share that waited was shown to the person it is for with the calls of 0.6.0.
+
+Not tried: the steps above with `docker compose` and the image of 0.6.0; tokens and connections of 0.5.0 after the upgrade, which no change of 0.6.0 touches; a client that keeps the old tool list while the server restarts.
+
 Migrations only move forward and each file runs in its own transaction. A migration file that has already been applied is never edited; changes arrive as new files. If the server reports that an applied file has changed, you are running mismatched code and database: do not continue.
 
 The version-zero note format may still change. Read the release notes before you upgrade across a format change.

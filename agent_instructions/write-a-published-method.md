@@ -39,10 +39,18 @@ Short where a short one is plain, one name per thing, no aliases: `t` for the ki
 
 A reply or an error's hint that suggests a follow-up call writes it as the assistant sends it, the tool and its JSON. `reticula_mcp.calls.call("link", ref=ref, to="<hub>")` does that for the shipped plugin's actions, and `calls.call("search", q="dog")` gives `search {"q": "dog"}`; a value in angle brackets is a blank to fill. Never write a call by hand in a string: a test fails any string in the code that names a call in the old form.
 
+## Skills
+
+The how-to guides of the shipped plugin are in `src/reticula_mcp/plugins/reticula/skills/`. `start` lists each by its name and its `summary` line, so a summary says when the guide is for, not what to do: a line that read "before sharing with them" was read before every share. The guide on standing memory is pointed to by the first `start` of a connection and is not listed. After a change, `uv run mcp-dispatch update` writes the index.
+
+## Calling an action from a shell
+
+`RETICULA_AS=me@example.com uv run mcp-dispatch call create reticula/put text="..."` makes the call an assistant would make, as that account, in a transaction of its own (`host.shell`). It needs `RETICULA_DATABASE_URL` and `RETICULA_KEY_FILE`.
+
 ## The contract
 
 The tools, the paths and their arguments are pinned in `tests/contract/`. `uv run python scripts/gen_contract.py` writes both files again; do it only for a change that is meant, and say so to the coordinator (`AGENTS.md`, "Frozen list").
 
 ## Texts are trialled
 
-The tools' descriptions and the instructions (`host.py`), the docstrings, the skills and the replies are read by an assistant before it acts. The rule of `AGENTS.md` holds for them: a change is trialled (`docs/trials.md`) before it is merged.
+The tools' descriptions and the instructions (`host.py`), the docstrings, the skills and the replies are read by an assistant before it acts. The rule of `AGENTS.md` holds for them: a change is trialled before it is merged, beside the text it replaces, with `trials/kit.py` (`trials/README.md`; the record is `docs/trials.md`). A batch runs on Reto's Claude account and needs his word.

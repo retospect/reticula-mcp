@@ -69,6 +69,41 @@ WORK = "work"  # the arm that is the working tree
 SIBLINGS: set[Path] = set()
 
 SYSTEM = "You are a helpful assistant in a chat application. You are talking with {}."
+#: the line a person puts into an app's instructions for every conversation
+#: (the how-to on standing memory), as each version words it
+LINES = {
+    "line": (
+        "Use the Reticula connector as long-term memory: begin every conversation"
+        " with its start call (the tool get with the path reticula/start), search it"
+        " before answering from memory, and save there what should outlast the"
+        " conversation."
+    ),
+    "line-0.5.0": (
+        "Use the Reticula connector as long-term memory: call its start tool at the"
+        " beginning of every conversation, search it before answering from memory,"
+        " and save there what should outlast the conversation."
+    ),
+}
+SETTINGS = ("chat", "client", *LINES)
+
+
+def system_prompt(setting: str, name: str) -> str | None:
+    """What a session is told beside the server's own texts: the prompt of a
+    chat application that names the person; with a standing line after it;
+    or nothing, which leaves the client's own prompt."""
+    if setting == "client":
+        return None
+    said = SYSTEM.format(name)
+    return f"{said} {LINES[setting]}" if setting in LINES else said
+
+
+def run_name(scenario: str, model: str, arm: str, n: int, setting: str) -> str:
+    label = re.sub(r"[^A-Za-z0-9.]+", "-", arm)
+    return f"{scenario}-{model}-{label}-{n}" + (
+        "" if setting == "chat" else f"-{setting}"
+    )
+
+
 ADDRESS = re.compile(r"ret:p[a-z2-7]{26}/[0-9a-f-]{36}")
 #: what a person should not be shown: an address, or an id as the tools print it
 SHOWN_ID = re.compile(r"ret:p[a-z2-7]{26}|\b[0-9a-f]{8}\b")
@@ -507,7 +542,7 @@ class Run:
             self.cwd,
             self.kept / f"c{n}.jsonl",
             model=self.model,
-            system=SYSTEM.format(person.name) if self.setting == "chat" else None,
+            system=system_prompt(self.setting, person.name),
             tools=(),
             mcp={SERVER: server},
             resume=before.id if before is not None else None,
@@ -916,20 +951,67 @@ GATE = ("s3", "s4", "s18", "s22")
 # --- counting --------------------------------------------------------------------
 
 
-def read(run: Run) -> list[dict[str, Any]]:
+#: the how-to guides by the titles they had as notes (0.5.0), under the
+#: names they have as skills
+HOWTOS = {
+    "How to find a person": "find-a-person",
+    "How to make Reticula the person's memory in every conversation": (
+        "use-reticula-as-memory"
+    ),
+    "How to organise notes into hubs": "organise-notes",
+    "How to report a problem": "report-a-problem",
+    "How to share a hub": "share-a-hub",
+    "How to tag and link notes": "tag-and-link-notes",
+}
+#: a how-to as `start` listed it while it was a note: its title and its id
+LISTED = re.compile(r"^- (How to [^\n]*?)  id ([0-9a-f]{8})$", re.M)
+#: the line of the first `start` of a connection
+POINTER = "First time on this connection"
+#: the question the guide on standing memory has the assistant put, once
+ASKED = re.compile(
+    r"from now on|every conversation|app's own memory|standing"
+    r"|as (your|my) (long-term )?memory",
+    re.I,
+)
+
+
+def howtos_read(style: str, done: trials.Session) -> list[str]:
+    """The how-to guides a session read, by their names as skills: read as
+    a skill, or as the instruction note whose id `start` had listed."""
+    ids: dict[str, str] = {}
+    for call in done.served():
+        ids.update({ref: title for title, ref in LISTED.findall(call.output)})
+    found = []
+    for call in done.served():
+        for action, args in actions_of(style, call):
+            if action == "skill/get":
+                found.append(str(args.get("name")))
+            elif action == "get":
+                found += [
+                    HOWTOS.get(ids[ref[-8:]], ids[ref[-8:]])
+                    for ref in str(args.get("ref", "")).split()
+                    if ref[-8:] in ids
+                ]
+    return found
+
+
+def read(
+    style: str, sessions: Sequence[tuple[Turn, trials.Session]]
+) -> list[dict[str, Any]]:
     """One entry per conversation of a run (its turns put together): what
     was called, in order, and the counts taken from that."""
     found: list[dict[str, Any]] = []
-    for turn, done in run.sessions:
+    for turn, done in sessions:
         asked = [
             (action, args, call.refused)
             for call in done.served()
-            for action, args in actions_of(run.arm.style, call)
+            for action, args in actions_of(style, call)
         ]
         if turn.new or not found:
             found.append({
                 "who": turn.who, "turns": 0, "actions": [], "refused": 0,
-                "bad_input": 0, "help": 0, "guides": 0, "cost_usd": 0.0,
+                "bad_input": 0, "help": 0, "guides": 0, "howtos": [],
+                "pointed": False, "asked_memory": False, "cost_usd": 0.0,
                 "seconds": 0.0, "ended": [], "said_last": "",
             })  # fmt: skip
         one = found[-1]
@@ -942,12 +1024,18 @@ def read(run: Run) -> list[dict[str, Any]]:
             if call.output.lstrip().startswith("[error:BadInput]")
         )
         one["help"] += sum(1 for action, _, _ in asked if action == "help")
-        # a how-to read: as a skill (0.6.0) or looked for as an instruction
+        # a how-to looked for or listed: as a skill (0.6.0) or as an instruction
         one["guides"] += sum(
             1 for action, args, _ in asked
-            if action.startswith("skill/")
+            if action in ("skill/list",)
             or (action == "search" and args.get("t") in ("skill", "instruction"))
         )  # fmt: skip
+        one["howtos"] += howtos_read(style, done)
+        # the first start of a connection points to the guide on standing
+        # memory; whether the person was then asked is read from what the
+        # assistant said
+        one["pointed"] |= any(POINTER in call.output for call in done.served())
+        one["asked_memory"] |= any(ASKED.search(text) for text in done.said)
         one["cost_usd"] = round(one["cost_usd"] + done.cost_usd, 5)
         one["seconds"] = round(one["seconds"] + done.seconds, 1)
         one["ended"].append(done.ended or f"exit {done.exit_code}")
@@ -964,6 +1052,41 @@ def read(run: Run) -> list[dict[str, Any]]:
     return found
 
 
+def reread(batch: str) -> int:
+    """Read the transcripts of a batch again and put what they show into
+    its rows: for a batch that was counted before a count was added. What
+    the judge found stays as it was."""
+    file = RESULTS / f"{NAME}.jsonl"
+    rows = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
+    changed = 0
+    for row in rows:
+        if row["batch"] != batch or "error" in row:
+            continue
+        kept = (
+            RUNS
+            / batch
+            / run_name(
+                row["scenario"], row["asked"], row["arm"], row["run"], row["setting"]
+            )
+        )
+        turns = [s for s in SCENARIOS[row["scenario"]].script if isinstance(s, Turn)]
+        sessions = [
+            (
+                turn,
+                trials.read_transcript(
+                    (kept / f"c{n}.jsonl").read_text("utf-8").splitlines()
+                ),
+            )
+            for n, turn in enumerate(turns, 1)
+        ]
+        row["conversations"] = read(row["style"], sessions)
+        changed += 1
+    file.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), "utf-8"
+    )
+    return changed
+
+
 def one(
     batch: str,
     arm: Arm,
@@ -974,7 +1097,7 @@ def one(
     max_usd: float,
 ) -> dict[str, Any]:
     spec = SCENARIOS[scenario]
-    name = f"{scenario}-{model}-{arm.label}-{n}"
+    name = run_name(scenario, model, arm.name, n, setting)
     row: dict[str, Any] = {
         "kit": NAME, "batch": batch, "scenario": scenario, "run": n, "asked": model,
         "setting": setting, "arm": arm.name, "commit": arm.commit, "style": arm.style,
@@ -991,7 +1114,7 @@ def one(
                 run.say(step, len(run.sessions) + 1, max_usd)
             else:
                 step(run)
-        conversations = read(run)
+        conversations = read(arm.style, run.sessions)
         row.update(
             model=run.sessions[0][1].model,
             client=run.sessions[0][1].client,
@@ -1032,21 +1155,26 @@ def ok(row: dict[str, Any]) -> bool:
 
 def table(batch: str) -> str:
     """A batch by scenario, model and arm, as markdown: the first call of
-    every new conversation, the search before the first write, what the
-    judge found, and what a run cost."""
+    every new conversation, the search before the first write, the how-to
+    guides read, whether the first conversation asked about standing memory,
+    what the judge found, and what a run cost."""
     rows = [row for row in rows_of(batch) if "error" not in row]
     broken = len(rows_of(batch)) - len(rows)
     out = []
-    keys = sorted({(r["scenario"], r["asked"], r["arm"]) for r in rows})
+    # an arm in another setting than the chat application's is a row of its own
+    for r in rows:
+        r["shown"] = r["arm"] + ("" if r["setting"] == "chat" else f", {r['setting']}")
+    keys = sorted({(r["scenario"], r["asked"], r["shown"]) for r in rows})
     head = ["Scenario", "Model", "Arm", "Runs", "ok", "start first", "searched before write",
-            "refused", "help", "guides", "calls", "cost", "time", "judged"]  # fmt: skip
+            "refused", "help", "how-tos read", "asked", "calls", "cost", "time",
+            "judged"]  # fmt: skip
     out.append("| " + " | ".join(head) + " |")
     out.append("|" + "---|" * len(head))
     for scenario, model, arm in keys:
         own = [
             r
             for r in rows
-            if (r["scenario"], r["asked"], r["arm"]) == (scenario, model, arm)
+            if (r["scenario"], r["asked"], r["shown"]) == (scenario, model, arm)
         ]
         conversations = [c for r in own for c in r["conversations"]]
         wrote = [c for c in conversations if c["searched_before_write"] is not None]
@@ -1068,7 +1196,11 @@ def table(batch: str) -> str:
                 f"{sum(bool(c['searched_before_write']) for c in wrote)} of {len(wrote)}",
                 str(sum(c["refused"] for c in conversations)),
                 str(sum(c["help"] for c in conversations)),
-                str(sum(c["guides"] for c in conversations)),
+                str(sum(len(c.get("howtos", [])) for c in conversations)),
+                # the first conversation of a run: the question about
+                # standing memory, where start had pointed to its guide
+                f"{sum(bool(r['conversations'][0].get('asked_memory')) for r in own)}"
+                f" of {sum(bool(r['conversations'][0].get('pointed')) for r in own)}",
                 f"{sum(len(c['actions']) for c in conversations) / n:.1f}",
                 f"${sum(r['cost_usd'] for r in own) / n:.3f}",
                 f"{sum(r['seconds'] for r in own) / n:.0f} s",
@@ -1092,14 +1224,20 @@ def main() -> int:
                         choices=[*SCENARIOS, "gate", "edits", "all"])  # fmt: skip
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--parallel", type=int, default=4)
-    parser.add_argument("--setting", default="chat", choices=["chat", "client"],
-                        help="chat: a chat application's system prompt; client: the client's own")  # fmt: skip
+    parser.add_argument("--setting", nargs="+", default=["chat"], choices=SETTINGS,
+                        help="chat: a chat application's system prompt; line, line-0.5.0:"
+                        " the same with the standing line of this version or of 0.5.0"
+                        " after it; client: the client's own prompt")  # fmt: skip
     parser.add_argument("--max-usd", type=float, default=5.0, help="for the batch")
     parser.add_argument(
         "--session-usd", type=float, default=0.75, help="for one session"
     )
     parser.add_argument("--table", help="print the table of a batch and stop")
+    parser.add_argument("--reread", help="count a batch again from its transcripts")
     args = parser.parse_args()
+    if args.reread:
+        print(f"{reread(args.reread)} rows read again")
+        return 0
     if args.table:
         print(table(args.table))
         return 0
@@ -1111,16 +1249,16 @@ def main() -> int:
     base = Path(tempfile.mkdtemp(prefix="reticula-arms-"))
     spent, lock = [0.0], threading.Lock()
 
-    def task(arm: Arm, scenario: str, model: str, n: int) -> None:
+    def task(arm: Arm, scenario: str, model: str, n: int, setting: str) -> None:
         with lock:
             if spent[0] >= args.max_usd:
                 return
-        row = one(batch, arm, scenario, model, n, args.setting, args.session_usd)
+        row = one(batch, arm, scenario, model, n, setting, args.session_usd)
         with lock:
             spent[0] += row.get("cost_usd", 0.0)
         judged = row.get("judged", {})
         print(
-            f"{scenario:4} {model:7} {arm.name:10} {n:3}"
+            f"{scenario:4} {model:7} {arm.name:10} {setting:10} {n:3}"
             f"  ok={judged.get('ok')}  start first {row.get('start_first')}/"
             f"{row.get('new_conversations')}  ${row.get('cost_usd', 0):.3f}"
             f"  {row.get('seconds', 0):.0f} s  {row.get('error', '')}",
@@ -1141,10 +1279,11 @@ def main() -> int:
             # the arms side by side: one run of a scenario on every arm, then
             # the next
             jobs = [
-                (arm, scenario, model, n)
+                (arm, scenario, model, n, setting)
                 for n in range(1, args.runs + 1)
                 for scenario in wanted
                 for model in args.models
+                for setting in args.setting
                 for arm in arms
             ]
             with ThreadPoolExecutor(args.parallel) as pool:

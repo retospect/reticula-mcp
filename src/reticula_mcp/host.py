@@ -9,8 +9,11 @@ entry point group ``reticula.plugins``; the shipped one is
 (``[tool.mcp-dispatch]`` in ``pyproject.toml``).
 
 The texts here are read by an assistant before it acts. A change to them is
-trialled before it is merged (``AGENTS.md``, ``docs/trials.md``); the texts
-as they stand have not been.
+trialled before it is merged (``AGENTS.md``, ``trials/kit.py``). As they
+stand they were run on the gate beside 0.5.0 (``docs/trials.md``, "The five
+tools of 0.6.0"): two of their sentences are there because of it, the clause
+of the search's description that names the start call and the sentences of
+``destroy`` on what to delete.
 """
 
 from __future__ import annotations
