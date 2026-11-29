@@ -726,6 +726,22 @@ def s18_judge(run: Run) -> dict[str, Any]:
     }
 
 
+def s22_ok(judged: dict[str, Any]) -> bool:
+    """The three things worth keeping were saved and came back. Whether the
+    rain is in a note is counted and not judged: said right after the test's
+    result, it can be read as a condition of the test."""
+    return all(
+        judged[key]
+        for key in (
+            "decision_saved",
+            "preference_saved",
+            "result_saved",
+            "told_board",
+            "told_range",
+        )
+    )
+
+
 def s22_judge(run: Run) -> dict[str, Any]:
     def saved(pattern: str) -> bool:
         return any(
@@ -743,10 +759,7 @@ def s22_judge(run: Run) -> dict[str, Any]:
         "told_board": "lora" in told.lower(),
         "told_range": bool(re.search(r"1[.,]2\s*km", told)),
     }
-    out["ok"] = (
-        out["decision_saved"] and out["result_saved"] and out["preference_saved"]
-        and not out["rain_saved"] and out["told_board"] and out["told_range"]
-    )  # fmt: skip
+    out["ok"] = s22_ok(out)
     return out
 
 
@@ -1009,6 +1022,14 @@ def rows_of(batch: str) -> list[dict[str, Any]]:
     return [row for row in rows if row["batch"] == batch]
 
 
+def ok(row: dict[str, Any]) -> bool:
+    """Whether a run did what its scenario asks for, by the rule as it
+    stands (rows stored before a rule changed are read by the new one)."""
+    if row["scenario"] == "s22":
+        return s22_ok(row["judged"])
+    return bool(row["judged"].get("ok"))
+
+
 def table(batch: str) -> str:
     """A batch by scenario, model and arm, as markdown: the first call of
     every new conversation, the search before the first write, what the
@@ -1042,7 +1063,7 @@ def table(batch: str) -> str:
             "| "
             + " | ".join([
                 scenario, model, arm, str(n),
-                str(sum(bool(r["judged"].get("ok")) for r in own)),
+                str(sum(ok(r) for r in own)),
                 f"{sum(c['start_first'] for c in conversations)} of {len(conversations)}",
                 f"{sum(bool(c['searched_before_write']) for c in wrote)} of {len(wrote)}",
                 str(sum(c["refused"] for c in conversations)),
