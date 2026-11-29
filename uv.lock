@@ -795,30 +795,18 @@ wheels = [
 [[package]]
 name = "mcp-dispatch"
 version = "0.1.1"
-source = { editable = "../mcp-dispatch" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/eb/cd/d8bd708d90913e53ea48254952becafd496021f0ee05ab4d019fd837d1bb/mcp_dispatch-0.1.1.tar.gz", hash = "sha256:c81b1356f9baab37e55681535e9a2186760f7e608a75b855121f8b49961ef54a", size = 145376, upload-time = "2026-11-29T10:25:04.21Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a5/76/188b03e8b012a7d7805b2f39aef82dda80f57ff3b3d58e4324965b334aa1/mcp_dispatch-0.1.1-py3-none-any.whl", hash = "sha256:ba2d14b41ccaaa7a0ef5521c8315f5b5fc91c9fcc97c6ea437d0832cb695c35d", size = 57736, upload-time = "2026-11-29T10:25:02.904Z" },
 ]
 
 [package.optional-dependencies]
 mcp = [
     { name = "mcp" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.30,<2" },
-    { name = "pydantic", specifier = ">=2.7" },
-]
-provides-extras = ["mcp"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mcp", specifier = ">=1.30,<2" },
-    { name = "mypy", specifier = ">=1.13" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "pytest-timeout", specifier = ">=2.3" },
-    { name = "ruff", specifier = ">=0.8" },
 ]
 
 [[package]]
@@ -1733,7 +1721,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=46.0.7" },
     { name = "fastembed", marker = "extra == 'fastembed'", specifier = ">=0.4" },
     { name = "mcp", specifier = ">=1.30,<2" },
-    { name = "mcp-dispatch", extras = ["mcp"], editable = "../mcp-dispatch" },
+    { name = "mcp-dispatch", extras = ["mcp"], specifier = ">=0.1.1,<0.2" },
     { name = "numpy", specifier = ">=2" },
     { name = "pgvector", specifier = ">=0.4" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.6" },

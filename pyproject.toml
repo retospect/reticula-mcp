@@ -37,7 +37,7 @@ classifiers = [
 dependencies = [
     "mcp>=1.30,<2",
     # The dispatcher behind the five tools: paths, plugins, help, the search.
-    "mcp-dispatch[mcp]>=0.1.0.dev0,<0.2",
+    "mcp-dispatch[mcp]>=0.1.1,<0.2",
     "psycopg[binary,pool]>=3.3.6",
     "pgvector>=0.4",
     "cryptography>=46.0.7",
@@ -76,12 +76,6 @@ dev = [
 host = "reticula_mcp.host:dispatch"
 contract = "tests/contract/actions.json"
 call = "reticula_mcp.host:shell"
-
-# mcp-dispatch is not on PyPI yet: until 0.1.0 is published it is taken from
-# the checkout beside this one. Remove this table then, and pin the release in
-# deploy/requirements.txt (docs/open-0.6.0.md).
-[tool.uv.sources]
-mcp-dispatch = { path = "../mcp-dispatch", editable = true }
 
 [project.urls]
 Homepage = "https://github.com/retospect/reticula-mcp"
