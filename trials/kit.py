@@ -131,7 +131,9 @@ def style_of(tools: Sequence[str]) -> str:
     return "five" if "search" in tools else "four"
 
 
-def to_tool(style: str, action: str, args: dict[str, Any]) -> tuple[str, dict]:
+def to_tool(
+    style: str, action: str, args: dict[str, Any]
+) -> tuple[str, dict[str, Any]]:
     """A call of the kit, written with the short names, as the arm takes it."""
     if style == "nine":
         return action, {LONG.get(k, k): v for k, v in args.items()}
@@ -142,7 +144,7 @@ def to_tool(style: str, action: str, args: dict[str, Any]) -> tuple[str, dict]:
     return PATH_TOOLS[action], {"path": f"reticula/{action}", **args}
 
 
-def actions_of(style: str, call: trials.ToolCall) -> list[tuple[str, dict]]:
+def actions_of(style: str, call: trials.ToolCall) -> list[tuple[str, dict[str, Any]]]:
     """What an assistant's call asked for, in the kit's words whatever the
     arm: (action, arguments with the short names). ``help`` for a path that
     ends in ``?``; a path of another package as it is (``skill/get``); a
@@ -151,7 +153,7 @@ def actions_of(style: str, call: trials.ToolCall) -> list[tuple[str, dict]]:
         return [(call.tool, {SHORT.get(k, k): v for k, v in call.input.items()})]
     items = call.input.get("calls")
     items = items if isinstance(items, list) else [call.input]
-    found = []
+    found: list[tuple[str, dict[str, Any]]] = []
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -171,7 +173,7 @@ def actions_of(style: str, call: trials.ToolCall) -> list[tuple[str, dict]]:
 # --- one arm: a worktree, an environment, a database, a server -------------------
 
 
-def sh(*words: str, cwd: Path | None = None, env: dict | None = None) -> str:
+def sh(*words: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> str:
     done = subprocess.run(
         words, cwd=cwd, env=env, capture_output=True, text=True, timeout=900
     )
@@ -258,7 +260,7 @@ class Arm:
     texts: str = ""  # a hash of what a client reads before the first call
     read_first: int = 0  # its size in characters
     embedder: str = ""
-    process: subprocess.Popen | None = None
+    process: subprocess.Popen[bytes] | None = None
     _numbers: Iterator[int] = field(default_factory=lambda: iter(range(100, 100000)))
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -450,7 +452,9 @@ def session(url: str, token: str) -> Any:
     return Opened()
 
 
-def calls(arm: Arm, person: Person, asked: Sequence[tuple[str, dict]]) -> list[str]:
+def calls(
+    arm: Arm, person: Person, asked: Sequence[tuple[str, dict[str, Any]]]
+) -> list[str]:
     """Calls made by the kit itself as a person, for the starting state and
     for what happens between conversations: each answer as text."""
 
