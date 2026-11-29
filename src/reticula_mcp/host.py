@@ -15,7 +15,10 @@ as they stand have not been.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import functools
+import os
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -140,12 +143,79 @@ def build_registry() -> Registry:
     return dispatch().registry
 
 
+@functools.cache
+def installed() -> Dispatch:
+    """The :func:`dispatch` of this process, built once: what the server
+    mounts, and what a reply reads the how-to guides from."""
+    return dispatch()
+
+
+def guides() -> list[tuple[str, str]]:
+    """The how-to guides (skills) of the installed plugins, by name: each
+    with the line that says what it is for. ``start`` names them."""
+    skills = installed().registry.skills
+    return [(name, skills[name].summary) for name in sorted(skills)]
+
+
+#: who a call from a shell is made as: an account's e-mail or @handle
+AS = "RETICULA_AS"
+
+
+@contextmanager
+def shell() -> Iterator[Call]:
+    """What an action gets as ``call`` when it is called from a shell
+    (``uv run mcp-dispatch call ...``, named under ``[tool.mcp-dispatch]``).
+
+    One connection and one transaction for the one call, committed when the
+    action answers and rolled back when it refuses. The database is the one
+    of ``RETICULA_DATABASE_URL``; the account is the one ``RETICULA_AS``
+    names, by e-mail or by ``@handle``. Whoever can run this can already
+    mint a token for any account (``reticula-mcp token``): it is the
+    operator's way to make a call, with none of the server's limits and no
+    line in the account's activity log. A note written here is found by
+    meaning once a running server, or ``reticula-mcp reindex``, has embedded
+    it (search/hooks.py).
+    """
+    from reticula_mcp import accounts, keystore
+    from reticula_mcp.config import Settings
+    from reticula_mcp.db import connect
+    from reticula_mcp.resolve import resolve_person
+
+    who = os.environ.get(AS, "").strip()
+    if not who:
+        raise DispatchError(
+            "BadInput",
+            f"{AS} is not set: a call is made as an account",
+            hint=f"{AS}=me@example.com uv run mcp-dispatch call get reticula/start",
+        )
+    try:
+        # a setting that is missing or wrong is refused as an action's
+        # refusal is, with its hint
+        settings = Settings.from_env()
+        if not keystore.is_configured():
+            keystore.configure(settings.key_file)
+        with connect(settings.require_database_url()) as conn:
+            if who.startswith("@"):
+                viewer: Account | None = resolve_person(conn, who)
+            else:
+                viewer = accounts.get_account_by_email(conn, who)
+            if viewer is None:
+                raise ReticulaError("NotFound", f"no account is known as {who!r}")
+            # as for every write of the server: refused for an account that
+            # is disabled, and held against its deletion
+            accounts.lock_for_write(conn, viewer)
+            yield Call(conn, viewer)
+    except ReticulaError as exc:
+        # the connection has rolled back; the command prints it as a refusal
+        raise DispatchError(exc.code, exc.message, exc.hint) from exc
+
+
 def register(mcp: FastMCP, run: Callable[..., Awaitable[str]]) -> Registry:
     """Add the tools to ``mcp``. ``run`` is the server's: it is called as
     ``run(ctx, handler, write=..., **params)`` with ``handler(conn, viewer,
     **params) -> str``, and gives each call its transaction, its place in the
     limits and its line in the activity log."""
-    host = dispatch()
+    host = installed()
 
     async def run_bound(ctx: Any, bound: Bound) -> str:
         def handler(conn: Conn, viewer: Account, **params: Any) -> str:

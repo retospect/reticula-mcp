@@ -1,8 +1,8 @@
 """What an assistant reads about the installed actions is checked, not reviewed:
 every published action is documented in full (the check of mcp-dispatch),
-every example call (in a docstring, a shipped instruction or a reply) is a
-call the dispatcher would accept today, and the paths with their arguments
-are pinned."""
+every example call (in a docstring, the shipped instruction, a skill or a
+reply) is a call the dispatcher would accept today, and the paths with their
+arguments are pinned."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 import pytest
-from mcp_dispatch import Action, Bound, Help, check
+from mcp_dispatch import Action, Bound, Help, check, skills
 from mcp_dispatch.skills import example_calls
 
 import reticula_mcp
@@ -30,6 +30,12 @@ ACTIONS = REGISTRY.actions() + [
 CONTRACT = Path(__file__).parent / "contract"
 SRC = Path(reticula_mcp.__file__).parent
 INSTRUCTIONS = sorted((SRC / "content" / "instructions").glob("*.md"))
+# the how-to guides: skills of the shipped plugin (notes up to 0.5.0)
+SKILLS = sorted((SRC / "plugins" / "reticula" / "skills").glob("*.md"))
+GUIDES = [
+    "find-a-person", "organise-notes", "report-a-problem", "share-a-hub",
+    "tag-and-link-notes", "use-reticula-as-memory",
+]  # fmt: skip
 
 # names of the code's insides have no place in what an assistant reads
 INTERNALS = re.compile(r"\.py\b|reticula_mcp|handlers?\b|\bconn\b|\bSQL\b|\btable\b")
@@ -51,9 +57,16 @@ def test_the_shipped_packages_are_installed_through_the_entry_point():
     ]  # fmt: skip
     assert sorted(REGISTRY.packages["skill"].actions) == ["get", "list"]
     # the search is one tool; a package has its part of it and no path of its
-    # own for it. No plugin ships a skill, so the skills are not searched.
-    assert [(a.package, a.kinds) for a in REGISTRY.searchers()] == [("reticula", ())]
-    assert REGISTRY.skills == {}
+    # own for it. The shipped plugin ships skills, so the skills are searched
+    # too: by the kind "skill", which is theirs alone.
+    assert [(a.package, a.kinds) for a in REGISTRY.searchers()] == [
+        ("reticula", ()),
+        ("skill", ("skill",)),
+    ]
+    assert list(REGISTRY.skills) == GUIDES == [f.stem for f in SKILLS]
+    assert {s.package for s in REGISTRY.skills.values()} == {"reticula"}
+    for skill in REGISTRY.skills.values():
+        assert skill.file in SKILLS and skill.title and skill.summary, skill.name
 
 
 def test_the_paths_and_their_arguments_are_pinned():
@@ -73,6 +86,23 @@ def test_everything_an_assistant_reads_passes_the_check_of_the_library():
     # The skill files are read as the check reads them.
     assert check.plugins(REGISTRY), "the shipped plugin was not found"
     assert check.problems(host.dispatch(), contract=CONTRACT / "actions.json") == []
+    # what `uv run mcp-dispatch check` then prints
+    assert check.summary(host.dispatch()).startswith(
+        "ok: 1 package, 11 published methods, 6 skills. "
+    )
+
+
+def test_the_index_of_the_skills_is_what_their_headers_say():
+    # a running host reads skills/index.json and no skill file until one is
+    # asked for; the check above reads the files. Both give the same skills.
+    from_index = host.build_registry().skills
+    assert host.build_registry().skills_from == "index"
+    scanned, wrong = skills.scan("reticula", SKILLS[0].parent, tuple(REGISTRY.tools))
+    assert wrong == []
+    assert [s.entry() for s in scanned] == [s.entry() for s in from_index.values()]
+    assert (SKILLS[0].parent / "index.json").read_text(
+        encoding="utf-8"
+    ) == skills.index_text(scanned)
 
 
 def test_the_host_tells_a_client_what_the_server_tells_it():
@@ -96,8 +126,8 @@ def test_the_example_of_an_action_goes_through_its_tool_with_its_path_first(acti
     assert isinstance(REGISTRY.resolve(tool, arguments), Bound)
 
 
-@pytest.mark.parametrize("file", INSTRUCTIONS, ids=lambda f: f.stem)
-def test_every_call_in_a_shipped_instruction_is_accepted(file):
+@pytest.mark.parametrize("file", INSTRUCTIONS + SKILLS, ids=lambda f: f.stem)
+def test_every_call_in_a_shipped_instruction_or_skill_is_accepted(file):
     text = file.read_text(encoding="utf-8")
     for tool, arguments in example_calls(text):
         if tool == "search":
@@ -109,8 +139,13 @@ def test_every_call_in_a_shipped_instruction_is_accepted(file):
 
 
 def test_the_instructions_show_calls():
-    shown = {f.stem for f in INSTRUCTIONS if list(example_calls(f.read_text()))}
-    assert {"starter", "howto-share-a-hub", "howto-organise-notes"} <= shown
+    assert [f.stem for f in INSTRUCTIONS] == ["starter"]
+    shown = {
+        f.stem for f in INSTRUCTIONS + SKILLS if list(example_calls(f.read_text()))
+    }
+    assert {"starter", "share-a-hub", "organise-notes"} <= shown
+    # all but the one guide that is about the app's settings and makes no call
+    assert shown == {"starter", *GUIDES} - {"use-reticula-as-memory"}
 
 
 def test_the_texts_a_client_reads_first_show_calls_that_are_accepted():
@@ -148,6 +183,16 @@ def test_a_reply_names_a_call_through_the_tool_of_its_action():
         'create {"path": "reticula/link", "ref": "3f9a2c", "to": "<hub>"}'
     )
     assert calls.call("search", q="é", t="hub") == 'search {"q": "é", "t": "hub"}'
+    # the call that reads a how-to guide goes through the skill package's get
+    assert calls.guide() == 'get {"path": "skill/get", "name": "<name>"}'
+    assert calls.guide("share-a-hub") == (
+        'get {"path": "skill/get", "name": "share-a-hub"}'
+    )
+    for shown in (calls.guide(), calls.guide("share-a-hub")):
+        ((tool, arguments),) = REGISTRY.example_calls(shown)
+        found = REGISTRY.resolve(tool, arguments)
+        assert isinstance(found, Bound) and found.action.path == "skill/get"
+        assert tool == found.action.tool == REGISTRY.read_tool
     assert calls.cut("a  b\nc", 100) == "a b c" and calls.cut("abcdef", 4) == "abc…"
 
 

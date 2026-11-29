@@ -18,7 +18,7 @@ import pytest
 
 from reticula_mcp import accounts
 from reticula_mcp.accounts import Account
-from reticula_mcp.calls import call
+from reticula_mcp.calls import call, guide
 from reticula_mcp.content import handlers as content
 from reticula_mcp.content import hooks as content_hooks
 from reticula_mcp.content.handlers import short_id, start
@@ -119,7 +119,11 @@ def test_counts_by_hub_with_the_exact_text_and_place(
     assert lines[at - 1].startswith('- @bea "Kestrel"'), lines[at - 1]
     assert f"  id {short_id(kestrel)}  " in lines[at - 1]
     assert sum("Kestrel" in ln for ln in lines) == 1
-    assert lines[at + 1].startswith(("More instructions", "next:")), lines[at + 1]
+    # the next block is the list of how-to guides, which every start has
+    assert lines[at + 1 : at + 3] == [
+        "",
+        f"How-to guides of this server (read one with {guide()}):",
+    ], lines[at + 1 : at + 3]
     # the numbers are those of the listing it points to
     listing = search(conn, ana, query="", since="7d", limit=50)
     assert shown_and_total(listing) == (6, 6)

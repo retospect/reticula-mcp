@@ -113,16 +113,32 @@ def test_the_search_is_the_handlers_search_with_short_names(conn, make_account):
         text="How we share a hub with the vet", title="Vet hub",
     )  # fmt: skip
     hub = short_id(call(conn, me, "create", path="reticula/put", t="hub", title="Dogs"))
-    # no plugin ships a skill, so the one package that searches answers alone
-    everything = call(conn, me, "search", q="share a hub")
+    # where no how-to guide fits the words, the one package that searches
+    # notes answers alone, as before the plugin shipped skills
+    everything = call(conn, me, "search", q="the vet")
     assert "Vet hub" in everything and "[reticula]" not in everything
-    assert everything == search_handlers.search(conn, me, query="share a hub")
+    assert everything == search_handlers.search(conn, me, query="the vet")
+    # where one fits (two words of it), it is named after the notes
+    both = call(conn, me, "search", q="share a hub")
+    assert both == (
+        "[reticula]\n"
+        + search_handlers.search(conn, me, query="share a hub")
+        + "\n\n[skill]\n"
+        "How-to guides that fit what you asked for (read one with"
+        ' get {"path": "skill/get", "name": "<name>"}):\n'
+        "- share-a-hub (reticula): Share a hub: give another person access to a"
+        " group of notes, change it or take it away"
+    )
+    assert "Vet hub" in both
     only_hubs = call(conn, me, "search", t="hub", q="")
     assert "Dogs" in only_hubs and "Vet hub" not in only_hubs
     assert only_hubs == search_handlers.search(conn, me, query="", kind="hub")
     inside = call(conn, me, "search", q="", hub=hub)
     assert inside == search_handlers.search(conn, me, query="", hub=hub)
-    assert call(conn, me, "get", path="skill/list") == "No skills are installed here."
+    listed = call(conn, me, "get", path="skill/list").splitlines()
+    assert [line.split(" ")[1] for line in listed[:-1]] == list(REGISTRY.skills)
+    assert len(listed) == 7
+    assert listed[-1] == 'next: get {"path": "skill/get", "name": "<name>"} reads one'
 
 
 def test_every_call_a_reply_names_is_a_call_the_dispatcher_accepts(conn, make_account):
@@ -627,7 +643,11 @@ def test_an_unknown_skill_is_not_found_not_an_internal_error(fresh_db_url):
         "[error:NotFound] no skill is called 'nope'\n"
         'hint: get {"path": "skill/list"} lists them'
     )
-    assert listed == "No skills are installed here."
+    # the six how-to guides of the shipped plugin, then the call that reads one
+    lines = listed.splitlines()
+    assert [line.split(" ")[1] for line in lines[:-1]] == list(REGISTRY.skills)
+    assert all(line.startswith("- ") and " (reticula): " in line for line in lines[:-1])
+    assert lines[-1] == 'next: get {"path": "skill/get", "name": "<name>"} reads one'
     rows = live.sql(
         "SELECT tool, outcome FROM activity WHERE account_id = %s ORDER BY at",
         (me.id,),

@@ -5,9 +5,10 @@ a change of wording changes this file and nothing else."""
 from __future__ import annotations
 
 import pytest
+from mcp_dispatch import Bound
 
+from reticula_mcp import host
 from reticula_mcp.calls import call
-from reticula_mcp.content import bootstrap
 from reticula_mcp.content import handlers as content
 from reticula_mcp.graph import handlers as graph
 from reticula_mcp.search import handlers as search
@@ -114,12 +115,14 @@ def test_block_after_refuse_and_get_of_a_waiting_hub(conn, make_account):
     )
 
 
-def test_the_how_to_find_a_person_says_new_accounts_are_not_listed():
-    text = next(
-        i.text
-        for i in bootstrap.shipped_instructions()
-        if i.slug == "howto-find-a-person"
+def test_the_how_to_find_a_person_says_new_accounts_are_not_listed(conn, make_account):
+    # the how-to is a skill of the shipped plugin: read as an assistant reads it
+    found = host.build_registry().resolve(
+        "get", {"path": "skill/get", "name": "find-a-person"}
     )
+    assert isinstance(found, Bound)
+    text = found.run(host.Call(conn, make_account(handle="ada")))
+    assert text.splitlines()[0] == "# How to find a person"
     assert (
         "A new account is not listed. To be listed, the person runs"
         f" `{call('edit', ref='settings', text='listed: yes')}`; to leave the list,"

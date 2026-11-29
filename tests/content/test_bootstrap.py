@@ -27,6 +27,7 @@ def test_loader_creates_both_hubs_and_the_instructions_once(conn):
         [bootstrap.INSTRUCTIONS_HUB_SLUG, bootstrap.DEBUG_HUB_SLUG]
         + [i.slug for i in shipped]
     )
+    assert result.updated == [] and result.removed == []
     system = bootstrap.system_account(conn)
     assert system is not None and system.is_system
     instructions_hub = _node(conn, bootstrap.INSTRUCTIONS_HUB_SLUG)
@@ -63,6 +64,7 @@ def test_loader_is_idempotent_and_versions_only_changed_files(conn):
 
     again = bootstrap.ensure_shipped_content(conn, graph)
     assert again.created == [] and again.updated == [] and again.granted == []
+    assert again.removed == []
     assert conn.execute("SELECT count(*) AS n FROM record").fetchone() == (
         records_after_first
     )
@@ -74,22 +76,34 @@ def test_loader_is_idempotent_and_versions_only_changed_files(conn):
         == 1
     )
 
-    # one file changes: exactly that atom gets a second version
-    shipped = bootstrap.shipped_instructions()
+    # one file changes: exactly that atom gets a second version. The starter
+    # is the one file that ships (the how-tos are skills of the plugin), so a
+    # second instruction stands beside it here.
+    shipped = [
+        *bootstrap.shipped_instructions(),
+        Instruction("house-rules", "House rules", "Say what you saved.\n"),
+    ]
+    second = bootstrap.ensure_shipped_content(conn, graph, instructions=shipped)
+    assert second.created == ["house-rules"] and second.updated == []
     changed = [
         Instruction(i.slug, i.title, i.text + "One more line.\n")
-        if i.slug == "howto-share-a-hub"
+        if i.slug == "house-rules"
         else i
         for i in shipped
     ]
     third = bootstrap.ensure_shipped_content(conn, graph, instructions=changed)
-    assert third.updated == ["howto-share-a-hub"] and third.created == []
-    for item in shipped:
-        expected = 2 if item.slug == "howto-share-a-hub" else 1
-        assert len(_versions(conn, item.slug)) == expected, item.slug
-    node = _node(conn, "howto-share-a-hub")
+    assert third.updated == ["house-rules"] and third.created == []
+    assert third.removed == []
+    for slug in (
+        bootstrap.INSTRUCTIONS_HUB_SLUG,
+        bootstrap.DEBUG_HUB_SLUG,
+        *(i.slug for i in shipped),
+    ):
+        expected = 2 if slug == "house-rules" else 1
+        assert len(_versions(conn, slug)) == expected, slug
+    node = _node(conn, "house-rules")
     assert node["text"].endswith("One more line.\n")
-    versions = _versions(conn, "howto-share-a-hub")
+    versions = _versions(conn, "house-rules")
     assert versions[1].parents == (versions[0].version_hash,)
 
     # a changed title alone also counts; an identical rerun does nothing

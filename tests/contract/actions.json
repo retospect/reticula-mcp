@@ -433,6 +433,38 @@
      "default": null
     }
    }
+  },
+  "skill": {
+   "tool": "search",
+   "kinds": [
+    "skill"
+   ],
+   "arguments": {
+    "q": {
+     "schema": {
+      "type": "string"
+     }
+    },
+    "t": {
+     "schema": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default": null
+    },
+    "limit": {
+     "schema": {
+      "type": "integer"
+     },
+     "default": 5
+    }
+   }
   }
  }
 }

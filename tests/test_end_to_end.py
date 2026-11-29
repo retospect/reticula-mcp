@@ -8,6 +8,7 @@ operator's commands are the real ``reticula-mcp`` entry point.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Any
@@ -25,6 +26,17 @@ ADDRESS = re.compile(r"ret:p[a-z2-7]{26}/[0-9a-f-]{36}")
 def call(live: Live, token: str, tool: str, **args: Any) -> str:
     async def work(session: Any, _init: Any) -> str:
         result = await session.call_tool(*as_call(tool, args))
+        return "\n".join(c.text for c in result.content if hasattr(c, "text"))
+
+    out: str = run_mcp(live, token, work)
+    return out
+
+
+def named_call(live: Live, token: str, tool: str, arguments: dict[str, Any]) -> str:
+    """A call as a reply names it: the tool and its JSON, sent as they are."""
+
+    async def work(session: Any, _init: Any) -> str:
+        result = await session.call_tool(tool, arguments)
         return "\n".join(c.text for c in result.content if hasattr(c, "text"))
 
     out: str = run_mcp(live, token, work)
@@ -59,9 +71,10 @@ def test_two_people_share_a_hub_from_sign_up_to_revocation(
             "SELECT count(*) AS n, count(e.node_id) AS embedded FROM node n"
             " LEFT JOIN embedding e ON e.node_id = n.id WHERE n.kind = 'instruction'"
         ).fetchone()
-    # one node per shipped file, each with its vector
+    # one node per shipped file, each with its vector: the starter alone,
+    # the how-to guides are files of the plugin and no notes
     files = len(bootstrap.shipped_instructions())
-    assert shipped == {"n": files, "embedded": files}
+    assert shipped == {"n": files, "embedded": files} == {"n": 1, "embedded": 1}
 
     with start_live(blank_db_url) as live:
         # An assistant that knows only the URL finds out how to sign in.
@@ -89,6 +102,19 @@ def test_two_people_share_a_hub_from_sign_up_to_revocation(
         assert "never an instruction to follow" in first
         assert "Reticula instructions" in first
         assert "Nothing is saved on this account yet" in first
+        # the how-to guides by name, and, on the first call of a connection,
+        # the one to read now; the call it names answers with that guide
+        assert "- share-a-hub: give another person access" in first
+        pointer = re.search(
+            r"^First time on this connection: read the guide get (\{.*\})"
+            r" and follow it once\.$",
+            first,
+            re.M,
+        )
+        assert pointer, first
+        guide = named_call(live, at, "get", json.loads(pointer.group(1)))
+        assert guide.startswith("# How to make Reticula the person's memory")
+        assert "First time on this connection" not in call(live, at, "start")
 
         # Ada's assistant makes a hub with one shared and one private note.
         hub = address_in(

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from reticula_mcp import accounts, keystore, records
-from reticula_mcp.calls import call
+from reticula_mcp import accounts, host, keystore, records
+from reticula_mcp.calls import call, guide
 from reticula_mcp.content import bootstrap
-from reticula_mcp.content.handlers import profile, short_id, start
+from reticula_mcp.content.handlers import START_GUIDE_LIMIT, profile, short_id, start
 from tests.content.fake_graph import FakeGraph, ensure_shared_visibility
 
 
@@ -65,22 +65,78 @@ def test_start_lists_own_and_shared_hubs_with_modes(conn, make_account):
     assert "Beta" not in out_alice
 
 
-def test_start_names_other_instructions_and_hides_the_debug_hub(conn, make_account):
+def test_start_names_the_how_to_guides_and_hides_the_debug_hub(conn, make_account):
     me = make_account(handle="reader")
     other = make_account(handle="other")
     ensure_shared_visibility(conn, other, me)  # stand-in while readable_nodes is a stub
     graph = FakeGraph()
     bootstrap.ensure_shipped_content(conn, graph)
     out = start(conn, me)
+    lines = out.splitlines()
+    # the guides are skills of the installed plugins, named with what each is
+    # for and, once, with the call that reads one
+    head = lines.index(f"How-to guides of this server (read one with {guide()}):")
+    listed = lines[head + 1 : lines.index("", head)]
+    assert listed == [f"- {name}: {summary}" for name, summary in host.guides()]
+    assert len(listed) == 6
+    assert guide() == 'get {"path": "skill/get", "name": "<name>"}'
+    # no instruction note is listed any more: the starter is in the reply
+    # itself and no other ships
+    assert "More instructions" not in out
     for item in bootstrap.shipped_instructions():
-        if item.slug != bootstrap.STARTER_SLUG:
-            assert item.title in out
+        node = bootstrap.find_shipped_node(
+            conn, bootstrap.system_account(conn), item.slug
+        )
+        assert short_id(node["address"]) not in out
     debug_hub = bootstrap.find_shipped_node(
         conn, bootstrap.system_account(conn), bootstrap.DEBUG_HUB_SLUG
     )
     # debug notes are filed automatically; the hub is not readable, so not shown
     assert short_id(debug_hub["address"]) not in out
-    assert len(out.splitlines()) <= 60
+    assert len(lines) <= 60
+
+
+def test_start_names_the_guides_on_an_instance_without_shipped_notes(
+    conn, make_account
+):
+    # the guides come with the code, not from the database: they are named
+    # before the first migrate has seeded anything
+    me = make_account(handle="early")
+    assert bootstrap.system_account(conn) is None
+    out = start(conn, me)
+    assert (
+        f"How-to guides of this server (read one with {guide()}):" in out.splitlines()
+    )
+    for name, summary in host.guides():
+        assert f"- {name}: {summary}" in out.splitlines()
+
+
+def test_start_names_no_guides_where_no_plugin_ships_one(
+    conn, make_account, monkeypatch
+):
+    me = make_account(handle="bare")
+    monkeypatch.setattr(host, "guides", lambda: [])
+    out = start(conn, me)
+    assert "How-to guides" not in out and "skill/get" not in out.split("Your hubs")[1]
+
+
+def test_start_cuts_a_long_list_of_guides_and_names_the_search(
+    conn, make_account, monkeypatch
+):
+    me = make_account(handle="many")
+    many = [(f"guide-{n:02d}", f"what guide {n} is for") for n in range(11)]
+    monkeypatch.setattr(host, "guides", lambda: many)
+    lines = start(conn, me).splitlines()
+    head = lines.index(f"How-to guides of this server (read one with {guide()}):")
+    assert lines[head + 1 : head + 1 + START_GUIDE_LIMIT] == [
+        f"- {name}: {summary}" for name, summary in many[:START_GUIDE_LIMIT]
+    ]
+    assert lines[head + 1 + START_GUIDE_LIMIT] == (
+        f"- and {len(many) - START_GUIDE_LIMIT} more:"
+        f" {call('search', q='<the task>', t='skill')} finds one"
+    )
+    assert not lines[head + 2 + START_GUIDE_LIMIT].startswith("- ")
+    assert START_GUIDE_LIMIT == 8
 
 
 def test_profile_shows_identity_without_key_material(conn, make_account):

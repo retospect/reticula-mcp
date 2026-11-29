@@ -1,3 +1,12 @@
+---
+title: Make Reticula the person's memory in every conversation
+summary: only when start points to it or the person asks, how Reticula becomes the standing memory of every conversation
+answers:
+  - how do I set Reticula up as the person's memory?
+  - why was the start call not made in a new conversation?
+  - which line goes into the app's instructions, and where?
+---
+
 # How to make Reticula the person's memory in every conversation
 
 Use this once, when the reply of `reticula/start` points to it, or when the person asks to set Reticula up as their memory again.

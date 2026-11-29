@@ -1,3 +1,12 @@
+---
+title: Report a problem
+summary: write one debug note for the operator when a call fails or answers wrongly
+answers:
+  - a tool call failed, what do I do?
+  - how do I report a bug to the operator?
+  - the reply does not match the description, where do I say so?
+---
+
 # How to report a problem
 
 Use this when a Reticula call fails, returns something that does not match its description, or is missing something you need.

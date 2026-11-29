@@ -1,3 +1,13 @@
+---
+title: Tag and link notes
+summary: connect notes with a named relation, take a link away, and choose tags
+answers:
+  - how do I link two notes?
+  - which relation name do I use between two notes?
+  - how do I remove a link between notes?
+  - how do I tag notes so they can be found by subject?
+---
+
 # How to tag and link notes
 
 Use this when notes belong together in a way a hub does not show, or when the person asks you to tag or connect notes.

@@ -17,7 +17,8 @@ from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers as graph
 from reticula_mcp.graph import materialize
 from reticula_mcp.web import hubs
-from reticula_mcp.web.html import CSP
+from reticula_mcp.web.html import CSP, e
+from reticula_mcp.web.texts import STANDING_LINE
 from tests.auth_support import PASSWORD, start_live
 from tests.graph_support import delete_now, mk_hub, mk_note, share
 
@@ -195,6 +196,14 @@ def test_every_page_over_http(fresh_db_url: str) -> None:
         assert (
             f"claude mcp add --transport http reticula {live.url}/mcp" in connect_page
         )
+        # the standing line as the onboarding guide gives it (tests/
+        # test_skills.py holds the two together), and what leads to it: a
+        # how-to guide, which was an instruction note up to 0.5.0
+        assert f"<blockquote>{e(STANDING_LINE)}</blockquote>" in connect_page
+        assert (
+            "points the\nassistant to a how-to guide that offers to do this with you."
+        ) in connect_page
+        assert "to an instruction" not in connect_page
         css = client.get("/static/site.css")
         assert css.status_code == 200 and css.headers["content-type"].startswith(
             "text/css"

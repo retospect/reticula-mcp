@@ -1,0 +1,89 @@
+{
+ "skills": {
+  "find-a-person": {
+   "title": "Find a person",
+   "summary": "look up someone's handle in the directory before sharing with them, and be listed there yourself",
+   "answers": [
+    "what is the handle of the person I want to share with?",
+    "how do I find someone on this server?",
+    "how can other people find me in the directory?",
+    "how do I get listed or unlisted?"
+   ],
+   "uses": [
+    "search",
+    "reticula/share",
+    "reticula/edit"
+   ]
+  },
+  "organise-notes": {
+   "title": "Organise notes into hubs",
+   "summary": "create hubs, file and move notes, put a hub inside another, merge notes that say one thing",
+   "answers": [
+    "where should this note go?",
+    "how do I create a hub?",
+    "how do I move a note to another hub?",
+    "how do I put a hub inside another hub?",
+    "how do I tidy up notes that pile up?"
+   ],
+   "uses": [
+    "reticula/put",
+    "reticula/link",
+    "reticula/get"
+   ]
+  },
+  "report-a-problem": {
+   "title": "Report a problem",
+   "summary": "write one debug note for the operator when a call fails or answers wrongly",
+   "answers": [
+    "a tool call failed, what do I do?",
+    "how do I report a bug to the operator?",
+    "the reply does not match the description, where do I say so?"
+   ],
+   "uses": [
+    "reticula/put"
+   ]
+  },
+  "share-a-hub": {
+   "title": "Share a hub",
+   "summary": "give another person access to a group of notes, change it or take it away",
+   "answers": [
+    "how do I share my notes with someone?",
+    "how do I let a colleague read or add to a hub?",
+    "how do I stop sharing a hub with someone?",
+    "who can see the notes in a hub?",
+    "how do I leave a hub that was shared with me?",
+    "how do I put a hub on the public page?"
+   ],
+   "uses": [
+    "search",
+    "reticula/put",
+    "skill/get",
+    "reticula/share",
+    "reticula/access"
+   ]
+  },
+  "tag-and-link-notes": {
+   "title": "Tag and link notes",
+   "summary": "connect notes with a named relation, take a link away, and choose tags",
+   "answers": [
+    "how do I link two notes?",
+    "which relation name do I use between two notes?",
+    "how do I remove a link between notes?",
+    "how do I tag notes so they can be found by subject?"
+   ],
+   "uses": [
+    "reticula/link"
+   ]
+  },
+  "use-reticula-as-memory": {
+   "title": "Make Reticula the person's memory in every conversation",
+   "summary": "only when start points to it or the person asks, how Reticula becomes the standing memory of every conversation",
+   "answers": [
+    "how do I set Reticula up as the person's memory?",
+    "why was the start call not made in a new conversation?",
+    "which line goes into the app's instructions, and where?"
+   ],
+   "uses": []
+  }
+ }
+}

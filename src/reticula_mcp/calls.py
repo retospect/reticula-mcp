@@ -44,6 +44,11 @@ def call(action: str, /, **args: Any) -> str:
     return f"{TOOLS[action]} " + json.dumps(args, ensure_ascii=False)
 
 
+def guide(name: str = "<name>") -> str:
+    """The call that reads a how-to guide (a skill of an installed plugin)."""
+    return "get " + json.dumps({"path": "skill/get", "name": name})
+
+
 def cut(text: str, limit: int = 100) -> str:
     """One line of a person's text for use as an argument of a named call:
     whitespace collapsed, cut at ``limit``."""

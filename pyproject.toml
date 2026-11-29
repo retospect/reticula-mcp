@@ -69,10 +69,13 @@ dev = [
     "mypy>=1.13",
 ]
 
-# What `uv run mcp-dispatch check | update | help <path>` looks at.
+# What `uv run mcp-dispatch check | update | help <path> | call ...` looks at.
+# `call` is what an action gets when it is called from a shell:
+# RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start
 [tool.mcp-dispatch]
 host = "reticula_mcp.host:dispatch"
 contract = "tests/contract/actions.json"
+call = "reticula_mcp.host:shell"
 
 # mcp-dispatch is not on PyPI yet: until 0.1.0 is published it is taken from
 # the checkout beside this one. Remove this table then, and pin the release in
@@ -132,7 +135,7 @@ exclude = ["*.md"]
 python_version = "3.12"
 check_untyped_defs = true
 warn_unused_ignores = true
-files = ["src", "tests"]
+files = ["src", "tests", "trials"]
 
 [[tool.mypy.overrides]]
 # tests index fetched rows and Optional results without ceremony

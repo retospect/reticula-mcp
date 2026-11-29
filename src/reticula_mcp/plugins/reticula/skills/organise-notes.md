@@ -1,3 +1,14 @@
+---
+title: Organise notes into hubs
+summary: create hubs, file and move notes, put a hub inside another, merge notes that say one thing
+answers:
+  - where should this note go?
+  - how do I create a hub?
+  - how do I move a note to another hub?
+  - how do I put a hub inside another hub?
+  - how do I tidy up notes that pile up?
+---
+
 # How to organise notes into hubs
 
 Use this when notes pile up, or when the person asks where something should go.

@@ -1,6 +1,6 @@
 """An in-test stand-in for ``graph/api.py``.
 
-It has the same four operations and signatures (AGENTS.md seam 10) and writes
+It has the same operations and signatures (AGENTS.md seam 10) and writes
 through the frozen ``records.sign_and_append`` plus direct SQL on the frozen
 tables. It is NOT the graph lane's code; the content lane's tests use it so
 they do not depend on that lane.
@@ -25,7 +25,7 @@ class FakeGraph:
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    # --- the four operations -------------------------------------------------
+    # --- the operations ------------------------------------------------------
 
     def create_atom(
         self,
@@ -136,6 +136,31 @@ class FakeGraph:
                 fmt.canonical_text(payload),
                 node_id,
             ),
+        ).fetchone()
+        assert row is not None
+        return row
+
+    def tombstone_atom(
+        self, conn: Conn, author: Account, node_id: int
+    ) -> dict[str, Any]:
+        self.calls.append("tombstone_atom")
+        node = self._node(conn, node_id)
+        head = records.head(conn, node["address"])
+        assert head is not None
+        rec = records.sign_and_append(
+            conn,
+            author,
+            type="tombstone",
+            address=node["address"],
+            payload={"derived": False, "kind": "instruction"},
+            parents=(head.version_hash,),
+            hub_id=head.hub_id,
+            audience=head.audience,
+        )
+        row = conn.execute(
+            "UPDATE node SET head_record_id = %s, head_version = %s, title = NULL,"
+            " text = '', tombstoned_at = now() WHERE id = %s RETURNING *",
+            (rec.id, rec.version_hash, node_id),
         ).fetchone()
         assert row is not None
         return row

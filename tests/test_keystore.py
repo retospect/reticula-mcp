@@ -6,6 +6,7 @@ import ast
 import base64
 import os
 import pathlib
+import re
 import secrets
 import stat
 from collections.abc import Iterator
@@ -224,7 +225,10 @@ def test_the_commands(
 
 
 def test_only_the_signing_path_account_creation_and_the_cli_import_keystore() -> None:
-    allowed = {"accounts.py", "records.py", "cli.py", "server.py", "keystore.py"}
+    allowed = {
+        "accounts.py", "records.py", "cli.py", "server.py", "keystore.py",
+        "host.py",
+    }  # fmt: skip
     users = set()
     for path in SRC.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -239,9 +243,14 @@ def test_only_the_signing_path_account_creation_and_the_cli_import_keystore() ->
             if any(n.endswith("keystore") for n in names):
                 users.add(str(path.relative_to(SRC)))
     assert users <= allowed, users - allowed
-    # server.py only configures it at start; it never encrypts or decrypts
-    server = (SRC / "server.py").read_text()
-    assert "keystore.encrypt" not in server and "keystore.decrypt" not in server
+    # server.py only configures it at start; it never encrypts or decrypts.
+    # The same holds for host.py, where a call made from a shell starts
+    # (`mcp-dispatch call`, host.shell): a command of its own beside cli.py.
+    for name in ("server.py", "host.py"):
+        text = (SRC / name).read_text()
+        assert "keystore.encrypt" not in text and "keystore.decrypt" not in text
+        used = set(re.findall(r"keystore\.(\w+)", text))
+        assert used <= {"is_configured", "configure"}, (name, used)
 
 
 def test_no_error_text_carries_key_bytes(conn: Any) -> None:

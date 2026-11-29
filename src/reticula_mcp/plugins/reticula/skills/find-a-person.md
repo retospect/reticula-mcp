@@ -1,3 +1,13 @@
+---
+title: Find a person
+summary: look up someone's handle in the directory before sharing with them, and be listed there yourself
+answers:
+  - what is the handle of the person I want to share with?
+  - how do I find someone on this server?
+  - how can other people find me in the directory?
+  - how do I get listed or unlisted?
+---
+
 # How to find a person
 
 Use this when the person wants to share a hub with someone and does not know the exact handle.

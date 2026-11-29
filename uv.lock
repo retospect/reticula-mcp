@@ -794,7 +794,7 @@ wheels = [
 
 [[package]]
 name = "mcp-dispatch"
-version = "0.1.0.dev0"
+version = "0.1.0"
 source = { editable = "../mcp-dispatch" }
 dependencies = [
     { name = "pydantic" },
