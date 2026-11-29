@@ -4,12 +4,13 @@ Written 28 Nov 2026 (UTC) at the end of a design-and-build session with Reto, as
 
 ## State of the work (29 Nov 2026; resume here)
 
-**One thing is left that needs Reto: PyPI refused the upload of `mcp-dispatch` 0.1.0.** Everything else on the list of 28 Nov is done. Reto's answers of 29 Nov, asked once before the work: publish (create the repository, push, tag), run the model trials with a cap of 25 USD, make `mcp-dispatch call` work on Reticula, amend the damaged commit message.
+**One thing is left: `mcp-dispatch` 0.1.0 is not on PyPI, and Reto said to leave it and work locally for now** (29 Nov). Everything else on the list of 28 Nov is done. Reto's answers of 29 Nov, asked once before the work: publish (create the repository, push, tag), run the model trials with a cap of 25 USD, make `mcp-dispatch call` work on Reticula, amend the damaged commit message.
 
 **mcp-dispatch** (`../mcp-dispatch`, MIT, branch `main`).
 
 - Public at https://github.com/retospect/mcp-dispatch, `main` pushed, the check workflow green.
-- The tag `v0.1.0` is pushed. Its workflow run passed the checks and the build and failed at the last step: PyPI answered `invalid-publisher: valid token, but no corresponding publisher`. The claims it sent: repository `retospect/mcp-dispatch`, workflow `workflow.yml`, no environment. So the pending publisher on PyPI does not match one of these three (Reticula's own publisher has the environment `pypi`; this workflow names none), or it is not saved. Once it matches, `gh run rerun --failed` on that run in `../mcp-dispatch` publishes; no new tag is needed. If the publisher wants an environment, the publish job of `.github/workflows/workflow.yml` needs `environment: pypi`, which is a change to that file and so Reto's word, and a new tag.
+- The tag `v0.1.0` is pushed and nothing was published under it. Its workflow run passed the checks and the build and failed at the last step: PyPI answered `invalid-publisher: valid token, but no corresponding publisher`. The cause is known: the pending publisher on PyPI is bound to the environment `pypi` (Reto, 29 Nov: "Environment name: pypi"), and the publish job named none.
+- The fix is on `main` there and pushed (`e68bb86`: `environment: pypi` in the publish job of `.github/workflows/workflow.yml`), with the check workflow not looked at since. The tag still points to the commit before it (`56d87fb`), so a re-run of the failed job would fail the same way. To publish, the tag has to be on a commit that has the fix: either `v0.1.0` is deleted on GitHub and pushed again at `e68bb86` (nothing was published under it, but it rewrites a pushed tag), or the version becomes 0.1.1 with a new tag. Neither was done: Reto said to leave it.
 - What 0.1.0 holds beyond the state of 28 Nov: `mcp-dispatch call` enters a host's context once for each call, so a refused call rolls back; a search that names no kind names a how-to guide only when it shares two words with what was asked, three at most, under a line that says what they are; `mcp_dispatch.trials`, the runner for trials, in the package (a session with the tools of an MCP server and nothing else, a system prompt, a conversation resumed for its next turn, an end after the first answered call); the host guide says that a call which has to come first is named in the search's description too. 608 tests.
 - Four pull requests of dependabot are open there (versions of the actions). Its update of `mcp` to 2.3.0 fails, which is right: see "Not verified".
 
@@ -110,7 +111,7 @@ Open for the harness:
 
 ## Next steps
 
-1. Reto: make the pending publisher on PyPI match (repository `retospect/mcp-dispatch`, workflow `workflow.yml`, no environment), then `gh run rerun --failed` in `../mcp-dispatch`. Then here: take the path source out of `pyproject.toml`, lock, pin the release for the image, `scripts/check-wheel`.
+1. When Reto wants the library on PyPI: put a tag on a commit of `../mcp-dispatch` that has `environment: pypi` in its workflow (see "State of the work"), and watch the run. Then here: take the path source out of `pyproject.toml`, lock, pin the release for the image, `scripts/check-wheel`. Until then this branch works only beside a checkout of the library.
 2. Reto: confirm or change the builder's readings under "Waiting for a decision" (1, 2, 3, 4, 5, 7, 8, 12).
 3. Release 0.6.0: the version, the upgrade note with `docker compose`, the merge of `path-tools`.
 4. The gate with the client's own prompt, before or soon after the release.
