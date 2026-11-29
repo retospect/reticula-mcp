@@ -405,7 +405,7 @@ def _onboarding_lines(conn: Conn, viewer: Account) -> list[str]:
     if not connection.first_onboarding(conn, viewer.id):
         return []
     return [
-        f"First time on this connection: read the guide {guide(ONBOARDING_GUIDE)}"
+        f"First time on this connection: read the instruction {guide(ONBOARDING_GUIDE)}"
         " and follow it once."
     ]
 
