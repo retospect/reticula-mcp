@@ -101,7 +101,10 @@ DESCRIPTIONS = {
         action="reticula/put",
     ),
     DESTROY: "Remove something for good. This cannot be undone: do it only when the"
-    " person asked for it."
+    " person asked for it. Delete only the notes that say what the person named;"
+    " a note that came up in the same search and says something else stays. Read"
+    " a note before you delete it, and tell the person what you deleted and what"
+    " you kept."
     + _FORM.format(
         example='{"path": "reticula/delete", "ref": "3f9a2c"}',
         action="reticula/delete",
@@ -116,7 +119,8 @@ DESCRIPTIONS = {
 }
 
 SEARCH_DESCRIPTION = (
-    "Search the notes and hubs the person may read, by words and by meaning."
+    "Search the notes and hubs the person may read, by words and by meaning,"
+    ' after `get` {"path": "reticula/start"} has begun the conversation.'
     " Changes nothing. The call is one JSON object and takes no path: `q` is what"
     ' to look for and `t` narrows it to one kind, e.g. {"q": "dog walking"}, or'
     ' {"q": "", "t": "hub"} to list the hubs. {"path": "search?"} shows every'
