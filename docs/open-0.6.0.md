@@ -2,9 +2,20 @@
 
 Resume here. This file holds only what is undecided, not built or not verified. What was specified and is built is described by the code, `AGENTS.md` ("The tools"), `CHANGELOG.md`, `trials/README.md` and `docs/trials.md` ("The five tools of 0.6.0"). How it was decided, with Reto's words, is in `docs/archive/0.6.0-design-record.md`, which is not kept up to date.
 
-Branch `path-tools`, nothing pushed. The library is `../mcp-dispatch` (MIT, public on GitHub, branch `main`).
+`path-tools` is merged into `main` and `main` holds the commit "Release 0.6.0". Nothing of it is tagged or pushed. The library is `../mcp-dispatch` (MIT, public on GitHub, branch `main`).
 
-## Where things stand (29 Nov 2026, 23:00 UTC; resume here)
+## Where things stand (30 Nov 2026; resume here)
+
+**0.6.0 is ready on `main`, on this machine only.** The version is `0.6.0` in `pyproject.toml`, the package, `uv.lock`, `README.md` and `deploy/.env.example`, and the changelog's heading is "0.6.0 (2026-11-30)". `path-tools` went in with its history (`git merge --no-ff`), because the rows of the trials name its commits. What is left is Reto's: the tag `v0.6.0` on `main` and the push, which publishes to PyPI (`.github/workflows/workflow.yml`). `origin/main` is still "Open 0.6.0" (`e871ecd`), and the Check run on GitHub has not seen any of this.
+
+**The upgrade was run with `docker compose`** (`docs/operating.md`, "Upgrade" and "Go back to the older version"): 0.5.0 from PyPI, then the image built from the release's tree with `compose.source.yaml`, a client held connected across the switch, back to 0.5.0 without a restore and forward again. Everything held. Two things were seen that the note now says and that nothing changes:
+
+- A client that keeps the list of nine tools is answered `Unknown tool: put` for `put`, and the like for `start` and `delete`, by the SDK and without a word on what to call instead (`profile`, `edit` and `link` are gone too and were not tried). `get` and `search` with the arguments of 0.5.0 are refused with what is missing; `share` was not tried. A line for the old names would be a text an assistant reads, so a case for a trial.
+- A call refused before it reaches an action (no path, an unknown argument, an unknown tool) leaves no line in the person's activity log. Whether it should is not decided.
+
+**Kept for a paper** (Reto, 30 Nov: all of the red team and all of the data on how the tools are used). `docs/paper-data.md` lists what there is and where. Done for it: the five arms of the trials whose commits hung on no branch have their branches again (`trial/a`, `trial/b`, `trial/d`, `trial/v1`, `trial/v2`, beside `trial/w`); a snapshot of what no repository holds is in `../reticula-paper-data/` (the transcripts of both kits, the client's copies of the 1,627 runs, which the client would delete by itself, the Codex briefs and reports, a bundle of each of the three repositories, the logs of the upgrade drill). Not found on this machine: transcripts and code of the rounds before 29 Nov, and the reports of the security reviews.
+
+## Where things stood on 29 Nov 2026, 23:00 UTC
 
 **Published.** `mcp-dispatch` 0.2.0 is on PyPI since 29 Nov, 22:26 UTC (tag `v0.2.0`; the Check run on `main` and the publish run green): how-to guides found by meaning, `help` as tables. 0.1.1 was the first on PyPI; 0.1.0 was tagged and never published. The library's `main` is pushed, with the specification of the services for plugins (`c5107cd`: `docs/services.md`, `docs/services-tried.sql`), of which nothing is built ("Not built", below). What 0.2.0 is, as Reto ruled it on 29 Nov:
 
@@ -25,7 +36,7 @@ Reto, 29 Nov, on what a red-team pass finds: kept as tests in `tests/test_calc_g
 
 **On the published library.** Reticula requires `mcp-dispatch[mcp]>=0.2.0,<0.3` (`bb78e28`); `uv.lock` and `deploy/requirements.txt` hold 0.2.0 from PyPI. The host says how the guides are searched (`host.skill_search`): by meaning where the notes are, by words with `RETICULA_EMBEDDER=hash`, which the tests run on, and it points the library to the model files of the notes' embedder. After it: 3758 passed, 6 skipped, ruff and mypy clean, `scripts/check-wheel` ok on a wheel of this tree. Not seen: the Check run on GitHub, since nothing of Reticula is pushed. To try a change of the library here before it is released, `AGENTS.md` ("The tools") says how.
 
-**Reticula's working tree** is clean. The second session of 29 Nov is committed: Reto's rulings recorded in `AGENTS.md`, the tests that go through the server rewritten to send the real call (the helper `as_call` is gone), this file cut down, and `docs/archive/`. The move to the library's 0.2.0 and its trial are two commits of the evening (`43e5493`, `bb78e28`). A local branch `trial/w`, an arm of the trials of 29 Nov, is left over; no worktree hangs on it.
+**Reticula's working tree** is clean. The second session of 29 Nov is committed: Reto's rulings recorded in `AGENTS.md`, the tests that go through the server rewritten to send the real call (the helper `as_call` is gone), this file cut down, and `docs/archive/`. The move to the library's 0.2.0 and its trial are two commits of the evening (`43e5493`, `bb78e28`). The local branches `trial/*` are arms of the trials of 29 Nov and stay (`docs/paper-data.md`); no worktree hangs on them.
 
 **precis-mcp was not changed.** Its `calc` kind gives the expression to `sympy.sympify`, which is Python's `eval`, so an expression can run a shell command. Reto: do not fix it there; the calculator's place is precis-static. The worktree started for a fix is removed; one Docker volume is left, `precis-test-calc-no-eval_gate-cache`.
 
@@ -45,11 +56,11 @@ Reto, 29 Nov, on what a red-team pass finds: kept as tests in `tests/test_calc_g
 
 **`../codex-work/`** (not a repository) holds the four briefs, the clones Codex worked in and its reports. All four ran; brief 4 was stopped by OpenAI's filter in its first wording and ran in a second (`codex-sol-brief-4-calc-audit.md`). Everything of it is merged where it belongs: briefs 1 and 2 are in the library's 0.2.0, briefs 3 and 4 on precis-static's `next`.
 
-## Before this branch can be merged or deployed
+## Before 0.6.0 is tagged and pushed
 
 - **`RETICULA_EMBEDDER=auto` now means the model on every install.** fastembed comes with the library, so an install without the extra, which used the hash embedder, uses the model from 0.6.0 on and fetches its files at the first search or write. The image is as before. Written into `README.md` and `CHANGELOG.md`; whether `auto` should mean that is Reto's to say.
 - **precis-static's `next` is not merged**, and its `main` cannot be installed beside this branch (above).
-- **The version** is still `0.6.0.dev0`, the changelog's heading is "Unreleased", and `path-tools` is not merged. The upgrade note for 0.6.0 is written (`docs/operating.md`, "Upgrade"); its steps were not run with `docker compose` ("Not verified", below).
+- **The tag and the push** are Reto's (above). The release image, which `compose.yaml` builds from PyPI, can be tried only after that ("Not verified", below).
 
 ## Waiting for a decision by Reto
 
@@ -89,7 +100,7 @@ Not on this list and also waiting for Reto: the open points of `../mcp-dispatch/
 - **The client's own prompt.** Every run of 29 Nov had the system prompt of a chat application. Round ten found that Haiku skips `start` most with the client's own prompt; that setting was not run on 0.6.0 (`--setting client` runs it).
 - **Models other than Haiku 5.5 and Sonnet 5.5**, and Sonnet with 9 runs an arm on the gate.
 - **The question about standing memory in a conversation about something else** (scenario 22): asked in 5 or 6 of 12 first conversations on 0.6.0. `docs/trials.md`, "Still open".
-- **An upgrade with `docker compose` and the image of 0.6.0**, and with assistants connected. Tried: a database made and used by 0.5.0 as released, migrated and served by this tree outside Docker.
+- **The image of 0.6.0 from PyPI**, an upgrade on Linux, and an assistant in a conversation that began before the switch. Tried on 30 Nov with `docker compose`: the image built from the release's tree, on a Mac, with a session of the MCP Python SDK held connected (`docs/operating.md`, "Upgrade").
 - **`mcp` 2.x.** With `mcp` 2.3.0 the glue does not load (`mcp.server.fastmcp` is gone). The requirement `mcp>=1.30,<2` is right, in the library and here; a port to 2.x is work of its own. The glue also reaches into a private part of the 1.x SDK (`mcp._tool_manager._tools`). Dependabot's pull request 5 (`mcp` from 1.30.0 to 2.3.0) is open on GitHub and is not to be merged before that port; `.github/dependabot.yml` has no rule that keeps it from proposing the next major version. Pull requests 1 to 4 (GitHub Actions) are open too.
 - **Which clients pass extra keys** beside `path` to a tool whose schema declares only `path` and `calls`. Works with the MCP Python SDK client and with Claude Code 2.1.326. Not tried with claude.ai, Codex or Kimi.
 - **Whether `claude -p --max-turns 1` stops cleanly after the first tool call.** Reading the stream and ending the session is the safe way.
@@ -101,7 +112,7 @@ A batch of trials uses Reto's Claude account. The batches of 29 Nov ran on his w
 
 ## After the list above
 
-1. Release 0.6.0: the version, the changelog's heading, the upgrade tried with `docker compose`, the merge of `path-tools`.
+1. Release 0.6.0: the tag `v0.6.0` and the push. The version, the changelog's heading, the upgrade with `docker compose` and the merge of `path-tools` are done (30 Nov).
 2. The gate with the client's own prompt, before or soon after the release; the arm for item 12 can run in the same batch.
 3. The result object with hints and tables; then storing what an action returns.
 4. The services for plugins, in the order `../mcp-dispatch/docs/services.md` gives. Whether they come before or after item 3 is not decided.
