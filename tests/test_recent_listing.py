@@ -17,6 +17,7 @@ import pytest
 
 from reticula_mcp import accounts
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.content import hooks as content_hooks
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import ReticulaError
@@ -194,10 +195,10 @@ def test_an_empty_query_without_since_is_still_refused(
         with pytest.raises(ReticulaError) as raised:
             search(conn, ana, query="", since=since)
         assert raised.value.code == "BadInput"
-        assert raised.value.message == "query is empty"
+        assert raised.value.message == "`q` is empty"
     with pytest.raises(ReticulaError) as raised:
         search(conn, ana, query="")
-    assert raised.value.message == "query is empty"
+    assert raised.value.message == "`q` is empty"
 
 
 def test_since_none_or_empty_lists_by_kind_as_before(
@@ -675,11 +676,11 @@ def test_at_the_highest_limit_the_more_line_offers_no_higher_one(
     last = next(ln for ln in out.splitlines() if ln.startswith("... "))
     assert "raise limit" not in last
     assert "add words to the query" in last
-    assert "search(query='', since='7d', hub=<hub>)" in last
+    assert call("search", q="", since="7d", hub="<hub>") in last
     ten = recent(conn, ana)
     assert "raise limit (at most 50)" in ten
     in_hub = recent(conn, ana, hub=hub)
-    assert "hub=<hub>" not in in_hub
+    assert '"hub": "<hub>"' not in in_hub
 
 
 def test_by_other_people_counts_the_notes_of_others_among_those_shown(
@@ -906,7 +907,7 @@ def test_words_with_since_say_when_not_every_match_was_checked(
     in_hub = search(conn, ana, query="kiln log", since="7d", limit=2, hub=hub)
     said = [ln for ln in in_hub.splitlines() if ln.startswith(start)]
     assert len(said) == 1, in_hub
-    assert "hub=" not in said[0]
+    assert '"hub"' not in said[0]
     assert said[0].endswith("more exact words narrow it.")
 
 

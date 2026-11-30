@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from reticula_mcp import accounts
+from reticula_mcp import accounts, host
 from reticula_mcp.content import bootstrap
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import api, handlers
@@ -77,3 +77,12 @@ def test_reading_and_listing_access_to_the_instructions_hub_still_work(
     hub = instructions_hub(conn)
     bootstrap.ensure_shipped_content(conn, api)
     assert handlers.share(conn, z, hub=hub).startswith("access to hub ")
+
+
+def test_the_guide_on_sharing_says_which_hub_cannot_be_left():
+    # the how-to that names the call for leaving a hub (a skill of the shipped
+    # plugin) says of this one hub what the refusal says
+    text = host.build_registry().skills["share-a-hub"].text
+    assert 'The hub "Reticula instructions" cannot be left.' in text
+    title = bootstrap.INSTRUCTIONS_HUB_TITLE
+    assert f'The hub "{title}" cannot be left.' in text

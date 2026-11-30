@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from reticula_mcp.calls import call
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import BAD_INPUT, CONFLICT, FORBIDDEN, ReticulaError
 
@@ -327,7 +328,8 @@ def authorize_grant(
         raise ReticulaError(
             BAD_INPUT,
             "a private hub cannot be shared",
-            hint=f"edit(ref={hub['address'][-8:]}, private=false), then share again",
+            hint=f"{call('edit', ref=hub['address'][-8:], private=False)}, then"
+            " share again",
         )
     admin = hub["author"]
     if grantee == admin:

@@ -81,9 +81,10 @@ def on_migrated(conn: Conn) -> None:
         return
     result = bootstrap.ensure_shipped_content(conn, api)
     log.info(
-        "shipped content: %d created, %d updated, %d unchanged, %d granted",
+        "shipped content: %d created, %d updated, %d unchanged, %d removed, %d granted",
         len(result.created),
         len(result.updated),
         len(result.unchanged),
+        len(result.removed),
         len(result.granted),
     )

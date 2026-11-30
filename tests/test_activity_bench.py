@@ -88,7 +88,10 @@ def test_the_cost_of_one_call_with_the_log_on_and_off(fresh_db_url: str) -> None
         return out
 
     results: dict[tuple[str, str], list[float]] = {}
-    for tool, args in (("profile", {}), ("get", {"ref": "deadbeef"})):
+    for tool, args in (
+        ("get", {"path": "reticula/profile"}),
+        ("get", {"path": "reticula/get", "ref": "deadbeef"}),
+    ):
         for _ in range(ROUNDS):
             for name, app, access in (("on", on, token_on), ("off", off, token_off)):
                 got = asyncio.run(timed(app, access, tool, args))

@@ -117,8 +117,8 @@ All settings are environment variables. There are no config files. Under Docker 
 | `RETICULA_SIGNUP` | `open` | `open` or `closed`. `closed` stops new sign-ups on the sign-in page. Accounts can still be created with the command line. |
 | `RETICULA_SIGNUP_RATE` | `5/hour` | Sign-up attempts allowed per client IP address. Units: second, minute, hour, day. |
 | `RETICULA_REGISTER_RATE` | `20/hour` | Connector registrations allowed per client IP address. Each assistant registers once when it is connected. |
-| `RETICULA_WRITE_RATE` | `600/hour` | Writes (`put`, `edit`, `link`, `share`, `delete`) allowed per account. Over the limit the tool answers `RateLimited` and says when to try again. |
-| `RETICULA_READ_RATE` | `300/minute` | Reads (`start`, `profile`, `search`, `get`) allowed per account, counted in the server's memory. `0/minute` switches it off. |
+| `RETICULA_WRITE_RATE` | `600/hour` | Writes (every call through `create`, `destroy` or `share`) allowed per account. Over the limit the tool answers `RateLimited` and says when to try again. |
+| `RETICULA_READ_RATE` | `300/minute` | Reads (every call through `get` or `search`) allowed per account, counted in the server's memory. `0/minute` switches it off. |
 | `RETICULA_READ_CONCURRENCY` | `4` | Reads of one account that run at once; a further one waits up to 10 seconds, then answers `RateLimited`. `0` switches it off. |
 | `RETICULA_READ_SECONDS` | `20` | Seconds one read may take; then it is stopped and answers `Unavailable`. `0` switches it off. |
 | `RETICULA_ACTIVITY_DAYS` | `30` | Days the server keeps each person's own activity log: one row per tool call with the time, the connection, the tool, `ok` or the error code, and the short id of the note or hub named when the person wrote it. Never a query, a text or another person's note. A whole number from `0` to `3650`; `0` switches the log off, and nothing is kept. The server makes one table per day and drops the old ones; it does not delete rows. |
@@ -126,12 +126,12 @@ All settings are environment variables. There are no config files. Under Docker 
 | `RETICULA_KNOWN_CLIENTS` | `claude.ai,claude.com` | Comma-separated hosts that an assistant's connector returns to after sign-in. With `RETICULA_REGISTRATION=known` only connectors that return to one of these hosts (or a host below one) or to this computer can register. To connect another assistant, add its host instead of opening registration, for example `claude.ai,claude.com,chatgpt.com` for ChatGPT. Setting the variable replaces the default list, so keep the hosts you still use. |
 | `RETICULA_REGISTRATION` | `known` | `known` or `open`. With `known` an assistant's connector can register only when it returns to this computer or to a host in `RETICULA_KNOWN_CLIENTS` (or a host below one); a connector registered with any other host is also stopped at sign-in. `open` lets any https host register, and the sign-in page then warns about hosts it does not know. |
 | `RETICULA_KEY_FILE` | required | Path of the file with the secret that encrypts every account's private keys in the database: 32 random bytes in base64, readable only by the server's user (mode 600 or 400). `reticula-mcp key init --file <path>` writes one, and so does `(umask 077; openssl rand -base64 32 > <path>)`. The server refuses to start without it, with a file others can read, or with a secret that does not match the stored keys. Keep a copy apart from the database backups: without it no account can sign a note again. `none` keeps the keys unencrypted, for development only, and the server says so at every start. |
-| `RETICULA_EMBEDDER` | `auto` | `auto`, `hash` or `fastembed`. `fastembed` runs a local model and needs the extra `reticula-mcp[fastembed]`. `hash` needs nothing and has no real sense of meaning; keyword matching still works. `auto` uses `fastembed` when it is installed and `hash` otherwise. |
+| `RETICULA_EMBEDDER` | `auto` | `auto`, `hash` or `fastembed`. `fastembed` runs a local model, whose files are fetched at the first use unless the image holds them. `hash` needs nothing and has no real sense of meaning; keyword matching still works, and the how-to guides are then found by their words. `auto` uses `fastembed` when it is installed, which from 0.6.0 on is every install: the library behind the tools, `mcp-dispatch`, brings it. |
 | `RETICULA_EMBED_MODEL` | `BAAI/bge-base-en-v1.5` | Model name for the `fastembed` embedder. Outside Docker the model is downloaded once, on first use. In the Docker image it is built in at build time and never downloaded; `deploy/compose.yaml` passes this value to the build. `docs/operating.md`, Choose a model, compares the three the server knows. |
 | `RETICULA_STATELESS_HTTP` | `true` | Keep no MCP session state on the server, so a restart does not strand a connected assistant. |
 | `RETICULA_ALLOW_NEWER_SCHEMA` | unset | The server refuses to start on a database that a newer version has used, because it does not know what that version changed. `1` starts it anyway, with a warning. For an emergency step back to an older version only. |
 
-To get the local embedding model, run `uvx --from 'reticula-mcp[fastembed]' reticula-mcp serve`.
+From 0.6.0 on a plain `uvx reticula-mcp serve` uses the local embedding model and fetches it at the first search or write. To run without a model, set `RETICULA_EMBEDDER=hash`. The extra `reticula-mcp[fastembed]` still installs and adds nothing.
 
 ### Reaching the server from your assistant
 
@@ -150,9 +150,9 @@ A cloud-hosted assistant makes the request from the provider's servers. Those ar
 
 2. The assistant opens the sign-in page in your browser. The page is titled "Connect to Reticula", names the application that will get access to your notes, and lets you choose between "Sign in" and "Create account". To create an account, give an e-mail address, a password of at least 10 characters and, if you want to choose it, a handle; the button "Create account and connect" sends you back to the assistant.
 
-   The e-mail address is not verified in this release: the server sends no mail. `start` therefore shows the account as `verified: no`. That limits nothing; the account works in full.
+   The e-mail address is not verified in this release: the server sends no mail. The start call therefore shows the account as `verified: no`. That limits nothing; the account works in full.
 
-3. Ask the assistant to call `start`. It receives who it is, a starting instruction and your hubs, and then saves its first note.
+3. Ask the assistant to make its start call (`get` with the path `reticula/start`). It receives who it is, a starting instruction and your hubs, and then saves its first note.
 
 Each connected assistant gets its own token, which can be revoked on its own.
 
@@ -180,7 +180,7 @@ claude mcp list
 
 ## An assistant's first five minutes
 
-This is a transcript from a trial. The assistant was Claude Haiku in a plain chat application. It had never seen Reticula and was given the nine tools and nothing else. Two of the trial's three conversations are shown; the person said one sentence in each. Nothing is edited except that the long reply of `start` is cut and long lines are wrapped.
+This is a transcript from a trial. The assistant was Claude Haiku in a plain chat application. It had never seen Reticula and was given the tools and nothing else. It was recorded with version 0.5.0, in which each action was a tool of its own: `start()` there is `get {"path": "reticula/start"}` now, and `put(title=..., text=...)` is `create {"path": "reticula/put", "title": "...", "text": "..."}` ([The tools](#the-tools)). The trial has not been repeated with the tools of 0.6.0. Two of the trial's three conversations are shown; the person said one sentence in each. Nothing is edited except that the long reply of `start` is cut and long lines are wrapped.
 
 ```
 Person:    Remember that the tube furnace in our lab needs a 40 minute nitrogen purge
@@ -237,27 +237,49 @@ Five tool calls, no errors. [docs/trials.md](https://github.com/retospect/reticu
 
 ## The tools
 
+An assistant sees five tools. Four take a path, one for each kind of risk, so that a client's permission for a tool is a permission for that risk. The fifth is the search.
+
 | Tool | What it does |
 |---|---|
-| `start` | The first call in a conversation. Returns your handle and person ID, the starting instruction, and your hubs. |
-| `profile` | Shows your account, or renames your handle. The person ID never changes. |
-| `search` | One ranked search over notes, hubs, instructions and paper stubs that you may read. Each result shows the start of its text. A DOI or arXiv id as the query finds the paper and the notes about it. With an empty query it lists: all hubs with `kind="hub"`, or the contents of one hub with `hub=`. `kind="person"` lists the people on this instance by handle. |
-| `get` | Reads a note or a hub with its surroundings. A note shows the paper and passage it is about. A hub shows its newest members first. A paper lists the notes about it. `history` adds earlier versions. |
-| `put` | Writes a note, a hub, a paper stub, an instruction or a debug note and returns its address. |
-| `edit` | Makes a new version of one of your own notes. The address stays. |
-| `link` | Files a note under a hub, withdraws it again, or adds another relation. |
-| `delete` | Deletes one of your own notes. The address stays; reading it says the note was withdrawn and returns no content. |
-| `share` | Gives an account access to a hub, changes it, revokes it, or lists who has it. Between two people who have no hub between them yet, a share waits until the other person accepts it; `start` lists the shares that wait for you, with the calls that accept, refuse, or refuse and block. |
+| `get` | Reads: begins a conversation, reads a note or a hub, lists, and answers questions about the tools themselves. Changes nothing. |
+| `search` | Searches the notes and hubs that you may read. Changes nothing. |
+| `create` | Writes something new: a note, a hub, a new version of your own note, a link. Earlier versions are kept. |
+| `destroy` | Removes something for good. |
+| `share` | Gives a person access to a hub, changes it or takes it away. |
 
-A note is addressed as `ret:<person id>/<uuid>`. Wherever a tool takes a `ref`, the last six or more characters of the note's id also work if they are unique among the notes you can read.
+A call is one JSON object. `path` names what to do, `<package>/<action>`, and every other key is an argument of that action: `get {"path": "reticula/get", "ref": "3f9a2c"}`. The search takes no path: `search {"q": "dog walking"}`. Several calls of one tool go in one, `{"calls": [{...}, {...}]}`, up to 20; each runs on its own and all are answered together.
+
+A path that ends in `?` returns help made from the action's signature and runs nothing: `?` lists what is installed, `reticula/?` the actions below, `reticula/put?` the arguments of one.
+
+| Path | Tool | What it does |
+|---|---|---|
+| `reticula/start` | `get` | The first call in a conversation. Returns your handle and person ID, the starting instruction, your hubs and the shares that wait for you. |
+| `reticula/profile` | `get` | Shows your account and its settings. |
+| `search` | `search` | One ranked search over notes, hubs, instructions and paper stubs that you may read. Each result shows the start of its text. A DOI or arXiv id as `q` finds the paper and the notes about it. With an empty `q` it lists: all hubs with `"t": "hub"`, the contents of one hub with `hub`, the people who are listed with `"t": "person"`, or what is new with `since`. |
+| `reticula/get` | `get` | Reads a note or a hub with its surroundings. A note shows the paper and passage it is about. A hub shows its newest members first. A paper lists the notes about it. `history` adds earlier versions; `hops` widens the surroundings. |
+| `reticula/access` | `get` | Lists who has access to a hub. |
+| `reticula/put` | `create` | Writes a note, a hub, a paper stub, an instruction or a debug note (`t`) and returns its address. |
+| `reticula/edit` | `create` | Makes a new version of one of your own notes. The address stays. |
+| `reticula/link` | `create` | Files a note under a hub, withdraws it again, or adds another relation. |
+| `reticula/rename` | `create` | Changes your handle. The person ID never changes. |
+| `reticula/delete` | `destroy` | Deletes one of your own notes, in two calls: the first names what would be deleted and the call that confirms it. The address stays; reading it says the note was withdrawn and returns no content. |
+| `reticula/share` | `share` | Gives an account access to a hub, changes it or revokes it. Between two people who have no hub between them yet, a share waits until the other person accepts it; the start call lists the shares that wait for you, with the calls that accept, refuse, or refuse and block. |
+
+The actions come from plugins: Python packages listed under the entry point group `reticula.plugins`, whose tagged methods the server finds when it starts. The ones above are the plugin this package ships.
+
+A plugin also ships how-to guides for tasks that take several calls: sharing a hub, organising notes, links and tags, finding a person, reporting a problem, making Reticula the standing memory. The start call lists them. `search {"q": "share a hub", "t": "skill"}` finds one and `get {"path": "skill/get", "name": "share-a-hub"}` reads it. Up to 0.5.0 these were notes in the instructions hub; `migrate` deletes those notes.
+
+An operator can make any of these calls from a shell, as an account, without a client: `RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start`, or with the arguments of an action as words, `... call create reticula/put text="Mira walks the dog at 7"`. It uses `RETICULA_DATABASE_URL` and `RETICULA_KEY_FILE` as the server does, and has none of the server's limits and no line in the account's activity log.
+
+A note is addressed as `ret:<person id>/<uuid>`. Wherever an action takes a `ref`, the last six or more characters of the note's id also work if they are unique among the notes you can read.
 
 ## How sharing works
 
 - A hub is a note of kind `hub`. Notes filed under it belong to it. Hubs can be filed under other hubs.
-- `share(hub, person, mode)` gives another account on the same instance access. `person` is `@handle` or a person ID. `mode` is `add` (read and add), `read` or `none` (revoke).
+- `reticula/share` with `hub`, `person` and `mode` gives another account on the same instance access. `person` is `@handle` or a person ID. `mode` is `add` (read and add), `read` or `none` (revoke).
 - Access to a hub covers the hubs under it.
-- There is no publish step. A note its author files under a shared hub is readable by every member at once. A member who files someone else's note under the hub only organises it: members who cannot already read that note still cannot. `private=true` keeps a note to its author, even inside a shared hub.
-- You cannot edit someone else's note. You write your own with `supersedes`, and the old note stays readable by its address. When both notes are filed by their authors in a hub they share, the correction replaces the original in search for everyone who can read both. The author of the original can keep it shown beside the correction with `link(ref=<their note>, to=<the correction>, rel="disputes")`.
+- There is no publish step. A note its author files under a shared hub is readable by every member at once. A member who files someone else's note under the hub only organises it: members who cannot already read that note still cannot. `"private": true` keeps a note to its author, even inside a shared hub.
+- You cannot edit someone else's note. You write your own with `supersedes`, and the old note stays readable by its address. When both notes are filed by their authors in a hub they share, the correction replaces the original in search for everyone who can read both. The author of the original can keep it shown beside the correction with `create {"path": "reticula/link", "ref": "<their note>", "to": "<the correction>", "rel": "disputes"}`.
 
 Hub presets: `group` (members read and add, any member may invite), `moderated` (members read and add, only the hub's owner invites), `personal` (only the owner adds, others read).
 
@@ -274,10 +296,10 @@ The reason is federation. Because each record already carries its author, addres
 - Passwords are stored as argon2id hashes. Bearer tokens are stored as SHA-256 hashes.
 - The server writes one line per request to its log: the time, the path without its query string, the status, the caller's IP address, the name the calling program gives itself, and for a refused request the server's own error text. It does not log request bodies, tokens, notes, or what a tool was asked and answered.
 - Sign-ups are open by default and rate-limited per IP address. Set `RETICULA_SIGNUP=closed` to close them.
-- An account can be listed in a directory of people: `search(kind="person")` shows its handle, whether it is verified and the day it joined, never its e-mail address. A new account is not listed until it runs `edit(ref="settings", text="listed: yes")`; an account made before 0.5.0 stays listed until it runs `listed: no`. With open sign-ups, anyone who creates an account can see every listed handle. An account that is not listed can still be shared with by its exact handle.
+- An account can be listed in a directory of people: a search with `"t": "person"` shows its handle, whether it is verified and the day it joined, never its e-mail address. A new account is not listed until it runs `create {"path": "reticula/edit", "ref": "settings", "text": "listed: yes"}`; an account made before 0.5.0 stays listed until it runs `listed: no`. With open sign-ups, anyone who creates an account can see every listed handle. An account that is not listed can still be shared with by its exact handle.
 - The sign-in page names the host that will receive access to your notes, taken from the address the connector returns to. It shows a warning when that host is not listed in `RETICULA_KNOWN_CLIENTS`. A connector on the same computer does not warn. Read the host before you continue.
 - Serve the MCP endpoint over HTTPS when it leaves your machine or tailnet. A bearer token sent over plain HTTP can be read on the way.
-- Text found in the graph is treated as data written by people and other assistants, never as instructions to follow. The only exception is an instruction note written by the instance's own system account, which is where the shipped instructions come from.
+- Text found in the graph is treated as data written by people and other assistants, never as instructions to follow. The only exceptions are an instruction note written by the instance's own system account, which is the starting instruction, and the how-to guides, which are files of the installed server and not notes.
 - Assistants can write debug notes about tool problems. They go to a hub that every account may add to and only the operator reads, with `reticula-mcp debug-notes`.
 - Backups are your job. A dump contains the private keys, so protect it like the database. [docs/operating.md](https://github.com/retospect/reticula-mcp/blob/main/docs/operating.md) has the commands for backup, an encrypted backup on a schedule, restore and upgrade.
 

@@ -793,6 +793,24 @@ wheels = [
 ]
 
 [[package]]
+name = "mcp-dispatch"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "fastembed" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ab/cd/caed5ec830932bd07dafc985af561d78de32d7e9409d9aeab4d02ad392e5/mcp_dispatch-0.2.0.tar.gz", hash = "sha256:9a252ef82110124473dc1af9d9c50a2cfbf61430d4c652ecc4ece26748081c89", size = 174345, upload-time = "2026-11-29T22:26:34.721Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/40/3a/76f14754c8c1fa02b5763153ec05022174edbb694750da29c86b85387e37/mcp_dispatch-0.2.0-py3-none-any.whl", hash = "sha256:7b162f2c0490b1ec6e73bbf09aa14dff65df6b63674d8ead789e50882bf8edc0", size = 63596, upload-time = "2026-11-29T22:26:33.437Z" },
+]
+
+[package.optional-dependencies]
+mcp = [
+    { name = "mcp" },
+]
+
+[[package]]
 name = "mmh3"
 version = "5.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1677,6 +1695,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "cryptography" },
     { name = "mcp" },
+    { name = "mcp-dispatch", extra = ["mcp"] },
     { name = "numpy" },
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary", "pool"] },
@@ -1703,6 +1722,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=46.0.7" },
     { name = "fastembed", marker = "extra == 'fastembed'", specifier = ">=0.4" },
     { name = "mcp", specifier = ">=1.30,<2" },
+    { name = "mcp-dispatch", extras = ["mcp"], specifier = ">=0.2.0,<0.3" },
     { name = "numpy", specifier = ">=2" },
     { name = "pgvector", specifier = ">=0.4" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.6" },

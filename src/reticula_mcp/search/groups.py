@@ -46,6 +46,7 @@ from typing import Any
 import numpy as np
 
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call
 from reticula_mcp.config import Settings
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.errors import BAD_INPUT, ReticulaError
@@ -450,9 +451,9 @@ def _label_text(group: Group) -> str:
 def _group_lines(group: Group, ref: str) -> list[str]:
     out = [f"{c.path}  {_label_text(c)}  ({len(c.ids)})" for c in group.children]
     first = group.children[0].path
-    out.append(f'next: get(ref="{ref}:{first}") lists a group')
+    out.append(f"next: {call('get', ref=f'{ref}:{first}')} lists a group")
     if not group.path:
-        out.append(f'the newest notes first: search(query="", hub="{ref}")')
+        out.append(f"the newest notes first: {call('search', q='', hub=ref)}")
     return out
 
 

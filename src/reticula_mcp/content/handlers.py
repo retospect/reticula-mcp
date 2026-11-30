@@ -16,6 +16,7 @@ from typing import Any
 
 from reticula_mcp import accounts, connection, public, settings
 from reticula_mcp.accounts import Account
+from reticula_mcp.calls import call, guide
 from reticula_mcp.content import bootstrap
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.graph import access
@@ -29,8 +30,8 @@ START_HUB_LIMIT = 12
 PROFILE_HUB_LIMIT = 8
 #: Hub titles in listings are cut to this many characters.
 HUB_TITLE_LIMIT = 80
-#: Other instructions named by ``start``.
-START_INSTRUCTION_LIMIT = 6
+#: How-to guides named by ``start`` before "and N more".
+START_GUIDE_LIMIT = 8
 #: Shares that wait for the viewer, named by ``start`` before "and N more".
 START_OFFER_LIMIT = 5
 
@@ -195,7 +196,7 @@ def _hub_lines(
         )
         lines += foreign
     if len(rows) > limit:
-        lines.append(f'- and {len(rows) - limit} more: search(query="", kind="hub")')
+        lines.append(f"- and {len(rows) - limit} more: {call('search', q='', t='hub')}")
     return lines
 
 
@@ -243,7 +244,7 @@ def _news_lines(conn: Conn, viewer: Account, hubs: list[dict[str, Any]]) -> list
         when = "that time" if lines else f"the last {days} days"
         lines.append(f"Newly shared with you in {when}: {', '.join(named)}{more}.")
     if lines:
-        lines[-1] += f' List them with search(query="", since="{days}d").'
+        lines[-1] += f" List them with {call('search', q='', since=f'{days}d')}."
     return lines
 
 
@@ -255,12 +256,12 @@ def offer_line(
     who = f"@{handle}" if handle else str(granted_by)[:12]
     ref = short_id(address)
     me = f"@{viewer.handle}"
+    accept = call("share", hub=ref, person=me, mode=mode)
+    block = call("share", hub=f"{ref}:block", person=me, mode="none")
     return (
         f"- {who} shared a hub with you, not yet accepted: id {ref}, to"
-        f' {mode}. Ask the person; accept: share(hub="{ref}",'
-        f' person="{me}", mode="{mode}"); refuse: the same with'
-        f' mode="none"; refuse and stop shares from {who}:'
-        f' share(hub="{ref}:block", person="{me}", mode="none")'
+        f" {mode}. Ask the person; accept: {accept}; refuse: the same with"
+        f' "mode": "none"; refuse and stop shares from {who}: {block}'
     )
 
 
@@ -335,23 +336,25 @@ def _own_note_count(conn: Conn, viewer: Account) -> int:
     return int(row["n"]) if row else 0
 
 
-def _other_instructions(conn: Conn, viewer: Account) -> list[dict[str, Any]]:
-    system = bootstrap.system_account(conn)
-    if system is None:
+def _guide_lines() -> list[str]:
+    """The how-to guides of the installed plugins (their skills), by name,
+    with the call that reads one."""
+    from reticula_mcp import host
+
+    # the guide of the first conversation is pointed to, not listed
+    guides = [g for g in host.guides() if g[0] != ONBOARDING_GUIDE]
+    if not guides:
         return []
-    return conn.execute(
-        "SELECT n.address, n.title FROM node n WHERE n.kind = 'instruction'"
-        " AND n.author = %(system)s AND n.tombstoned_at IS NULL"
-        " AND NOT (%(starter)s = ANY(n.tags))"
-        f" AND n.id IN ({readable_nodes_sql('%(viewer)s')})"
-        " ORDER BY n.title LIMIT %(limit)s",
-        {
-            "system": system.person_id,
-            "starter": bootstrap.slug_tag(bootstrap.STARTER_SLUG),
-            "viewer": viewer.id,
-            "limit": START_INSTRUCTION_LIMIT,
-        },
-    ).fetchall()
+    # after an empty line: the lines above are hubs whose names other people
+    # chose; these ship with the server
+    lines = ["", f"How-to guides of this server (read one with {guide()}):"]
+    lines += [f"- {name}: {summary}" for name, summary in guides[:START_GUIDE_LIMIT]]
+    if len(guides) > START_GUIDE_LIMIT:
+        lines.append(
+            f"- and {len(guides) - START_GUIDE_LIMIT} more:"
+            f" {call('search', q='<the task>', t='skill')} finds one"
+        )
+    return lines
 
 
 def start(conn: Conn, viewer: Account) -> str:
@@ -371,40 +374,39 @@ def start(conn: Conn, viewer: Account) -> str:
     out += _hub_lines(conn, viewer, hubs, START_HUB_LIMIT)
     out += _news_lines(conn, viewer, hubs)
     out += _offer_lines(conn, viewer)
-    others = _other_instructions(conn, viewer)
-    if others:
-        out.append("More instructions (get one by id):")
-        out += [f"- {r['title']}  id {short_id(r['address'])}" for r in others]
+    out += _guide_lines()
     if _own_note_count(conn, viewer) == 0 and not any(h["own"] for h in hubs):
         out += [
             "",
             "Nothing is saved on this account yet. First step: save one note with"
-            " put(text=..., title=...). To share notes later, create a hub with"
-            ' put(kind="hub", title=...) and use share.',
+            f" {call('put', text='...', title='...')}. To share notes later, create"
+            f" a hub with {call('put', t='hub', title='...')} and share it.",
         ]
     out += _onboarding_lines(conn, viewer)
-    out.append("next: search(query=...) before you write, then put(...).")
+    out.append(
+        f"next: {call('search', q='...')} before you write, then"
+        f" {call('put', text='...', title='...')}."
+    )
     return "\n".join(out)
 
 
-#: The instruction the first ``start`` of a connection points to.
-ONBOARDING_SLUG = "howto-use-reticula-as-memory"
+#: The how-to guide the first ``start`` of a connection points to.
+ONBOARDING_GUIDE = "use-reticula-as-memory"
 
 
 def _onboarding_lines(conn: Conn, viewer: Account) -> list[str]:
     """Once per connection (connection.py, migration 0351): a pointer to the
-    instruction on using Reticula as the person's memory. Shown, and recorded
-    as shown, by the first ``start`` of the connection; none outside a tool
-    call. The instruction stays findable with search(kind="instruction")."""
-    system = bootstrap.system_account(conn)
-    if system is None:
+    guide on using Reticula as the person's memory. Shown, and recorded as
+    shown, by the first ``start`` of the connection; none outside a tool
+    call. The guide stays findable with the search for skills."""
+    from reticula_mcp import host
+
+    if ONBOARDING_GUIDE not in dict(host.guides()):
         return []
-    node = bootstrap.find_shipped_node(conn, system, ONBOARDING_SLUG)
-    if node is None or not connection.first_onboarding(conn, viewer.id):
+    if not connection.first_onboarding(conn, viewer.id):
         return []
-    ref = short_id(node["address"])
     return [
-        f'First time on this connection: read the instruction get(ref="{ref}")'
+        f"First time on this connection: read the instruction {guide(ONBOARDING_GUIDE)}"
         " and follow it once."
     ]
 

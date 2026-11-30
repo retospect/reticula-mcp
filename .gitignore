@@ -31,3 +31,6 @@ deploy/allowed_signers
 
 .DS_Store
 *.swp
+
+# what a trial run leaves behind (trials/kit.py)
+trials/runs/

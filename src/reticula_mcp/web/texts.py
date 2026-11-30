@@ -7,12 +7,13 @@ from urllib.parse import urlsplit
 
 from reticula_mcp.web.html import HOME, REPO, e
 
-#: The line of the onboarding how-to (content/instructions/
-#: howto-use-reticula-as-memory.md), as the person pastes it.
+#: The line of the onboarding guide (plugins/reticula/skills/
+#: use-reticula-as-memory.md), as the person pastes it.
 STANDING_LINE = (
-    "Use the Reticula connector as long-term memory: call its start tool at the"
-    " beginning of every conversation, search it before answering from memory,"
-    " and save there what should outlast the conversation."
+    "Use the Reticula connector as long-term memory: begin every conversation"
+    " with its start call (the tool get with the path reticula/start), search it"
+    " before answering from memory, and save there what should outlast the"
+    " conversation."
 )
 
 FRONT = f"""
@@ -78,7 +79,7 @@ line. Paste it into your personal preferences in the app's settings, or, if
 Claude's memory is on, ask Claude to remember it.</p>
 <blockquote>{line}</blockquote>
 <p class="small">The first conversation through a new connection points the
-assistant to an instruction that offers to do this with you.</p>
+assistant to a how-to guide that offers to do this with you.</p>
 
 <h2>Claude Code</h2>
 <pre><code>claude mcp add --transport http reticula {mcp}</code></pre>

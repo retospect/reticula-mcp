@@ -1,327 +1,113 @@
 {
- "start": {
-  "properties": {},
-  "required": []
- },
- "profile": {
-  "properties": {
-   "handle": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
+ "get": {
+  "schema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "calls": {
+     "type": "array",
+     "items": {
+      "type": "object"
      }
-    ],
-    "default": null
-   }
+    }
+   },
+   "additionalProperties": true
   },
-  "required": []
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
  },
  "search": {
-  "properties": {
-   "query": {
-    "type": "string"
-   },
-   "hub": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
+  "schema": {
+   "type": "object",
+   "properties": {
+    "q": {
+     "type": "string"
+    },
+    "t": {
+     "type": "string"
+    },
+    "calls": {
+     "type": "array",
+     "items": {
+      "type": "object"
      }
-    ],
-    "default": null
+    }
    },
-   "kind": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "limit": {
-    "default": 10,
-    "type": "integer"
-   },
-   "include_superseded": {
-    "default": false,
-    "type": "boolean"
-   },
-   "since": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   }
+   "additionalProperties": true
   },
-  "required": [
-   "query"
-  ]
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
  },
- "get": {
-  "properties": {
-   "ref": {
-    "type": "string"
+ "create": {
+  "schema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "calls": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    }
    },
-   "history": {
-    "default": false,
-    "type": "boolean"
-   },
-   "depth": {
-    "default": 1,
-    "type": "integer"
-   }
+   "additionalProperties": true
   },
-  "required": [
-   "ref"
-  ]
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
  },
- "put": {
-  "properties": {
-   "text": {
-    "default": "",
-    "type": "string"
-   },
-   "kind": {
-    "default": "note",
-    "type": "string"
-   },
-   "hub": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
+ "destroy": {
+  "schema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "calls": {
+     "type": "array",
+     "items": {
+      "type": "object"
      }
-    ],
-    "default": null
+    }
    },
-   "title": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "tags": {
-    "anyOf": [
-     {
-      "items": {
-       "type": "string"
-      },
-      "type": "array"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "private": {
-    "default": false,
-    "type": "boolean"
-   },
-   "supersedes": {
-    "anyOf": [
-     {
-      "items": {
-       "type": "string"
-      },
-      "type": "array"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "ext_id": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "anchor": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "preset": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "model": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   }
+   "additionalProperties": true
   },
-  "required": []
- },
- "edit": {
-  "properties": {
-   "ref": {
-    "type": "string"
-   },
-   "text": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "title": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "tags": {
-    "anyOf": [
-     {
-      "items": {
-       "type": "string"
-      },
-      "type": "array"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "private": {
-    "anyOf": [
-     {
-      "type": "boolean"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   },
-   "preset": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null
-   }
-  },
-  "required": [
-   "ref"
-  ]
- },
- "link": {
-  "properties": {
-   "ref": {
-    "type": "string"
-   },
-   "to": {
-    "type": "string"
-   },
-   "rel": {
-    "default": "part-of",
-    "type": "string"
-   },
-   "remove": {
-    "default": false,
-    "type": "boolean"
-   }
-  },
-  "required": [
-   "ref",
-   "to"
-  ]
- },
- "delete": {
-  "properties": {
-   "ref": {
-    "type": "string"
-   }
-  },
-  "required": [
-   "ref"
-  ]
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
  },
  "share": {
-  "properties": {
-   "hub": {
-    "type": "string"
-   },
-   "person": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
+  "schema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "calls": {
+     "type": "array",
+     "items": {
+      "type": "object"
      }
-    ],
-    "default": null
+    }
    },
-   "mode": {
-    "default": "add",
-    "type": "string"
-   }
+   "additionalProperties": true
   },
-  "required": [
-   "hub"
-  ]
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
  }
 }

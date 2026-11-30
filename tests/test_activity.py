@@ -166,12 +166,12 @@ def test_an_ok_call_and_a_refused_call_each_leave_one_row_of_these_fields(
     ana = app.person("ana@example.com", "ana")
     access = app.token(ana, "laptop")
     before = datetime.now(UTC)
-    assert app.call(access, "profile").startswith("@ana")
-    refused = app.call(access, "get", ref="deadbeef")
+    assert app.call(access, "get", path="reticula/profile").startswith("@ana")
+    refused = app.call(access, "get", path="reticula/get", ref="deadbeef")
     assert refused.startswith("[error:NotFound]")
     app.settle()
     rows = app.rows()
-    assert [r["tool"] for r in rows] == ["profile", "get"]
+    assert [r["tool"] for r in rows] == ["reticula/profile", "reticula/get"]
     ok, bad = rows
     assert set(ok) == COLUMNS
     assert before - timedelta(seconds=1) <= ok["at"] <= datetime.now(UTC)
@@ -194,27 +194,29 @@ def test_every_error_code_is_the_outcome_and_an_unexpected_failure_is_internal(
 
     ana = app.person("ana@example.com", "ana")
     access = app.token(ana)
-    app.call(access, "profile", handle="x")  # BadInput
-    app.call(access, "share", hub="deadbeef", person="@nobody")  # NotFound
-    app.call(access, "delete", ref="deadbeef")  # NotFound
+    app.call(access, "create", path="reticula/rename", handle="x")  # BadInput
+    app.call(
+        access, "share", path="reticula/share", hub="deadbeef", person="@nobody"
+    )  # NotFound
+    app.call(access, "destroy", path="reticula/delete", ref="deadbeef")  # NotFound
 
     def broken(conn: Conn, viewer: Account, **kw: Any) -> str:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(search_handlers, "search", broken)
-    assert app.call(access, "search", query="x").startswith("[error:Internal]")
+    assert app.call(access, "search", q="x").startswith("[error:Internal]")
     app.settle()
     got = [(r["tool"], r["outcome"]) for r in app.rows()]
     assert got == [
-        ("profile", "BadInput"),
-        ("share", "NotFound"),
-        ("delete", "NotFound"),
-        ("broken", "Internal"),
+        ("reticula/rename", "BadInput"),
+        ("reticula/share", "NotFound"),
+        ("reticula/delete", "NotFound"),
+        ("search", "Internal"),
     ]
 
 
 def test_a_call_with_nobody_signed_in_leaves_nothing(app: App) -> None:
-    out = app.call(None, "profile")
+    out = app.call(None, "get", path="reticula/profile")
     assert out.startswith("[error:Forbidden]")
     app.settle()
     assert app.rows() == []
@@ -226,12 +228,16 @@ def test_a_refusal_by_the_write_limit_is_logged_with_its_code(
     app = make_app(30, write_rate="1/hour")
     ana = app.person("ana@example.com", "ana")
     access = app.token(ana)
-    assert app.call(access, "put", text="one").startswith("saved note")
-    assert app.call(access, "put", text="two").startswith("[error:RateLimited]")
+    assert app.call(access, "create", path="reticula/put", text="one").startswith(
+        "saved note"
+    )
+    assert app.call(access, "create", path="reticula/put", text="two").startswith(
+        "[error:RateLimited]"
+    )
     app.settle()
     assert [(r["tool"], r["outcome"]) for r in app.rows()] == [
-        ("put", "ok"),
-        ("put", "RateLimited"),
+        ("reticula/put", "ok"),
+        ("reticula/put", "RateLimited"),
     ]
 
 
@@ -245,60 +251,66 @@ def test_ref_is_the_short_id_of_the_callers_own_note_and_never_another_persons(
     bo = app.person("bo@example.com", "zorbulax")
     a, b = app.token(ana), app.token(bo)
 
-    mine = addr(app.call(a, "put", text="alpha"))
-    hub = addr(app.call(a, "put", text="a hub of ana", title="Hub", kind="hub"))
-    assert app.call(a, "share", hub=hub[-8:], person="@zorbulax").strip()
+    mine = addr(app.call(a, "create", path="reticula/put", text="alpha"))
+    hub = addr(
+        app.call(
+            a, "create", path="reticula/put", text="a hub of ana", title="Hub", t="hub"
+        )
+    )
+    assert app.call(
+        a, "share", path="reticula/share", hub=hub[-8:], person="@zorbulax"
+    ).strip()
     # they share no hub yet: Bo's yes (0304); it names Ana's hub, so no ref
     assert "you can now" in app.call(
-        b, "share", hub=hub[-8:], person="@zorbulax", mode="add"
+        b, "share", path="reticula/share", hub=hub[-8:], person="@zorbulax", mode="add"
     )
-    filed = addr(app.call(a, "put", text="beta", hub=hub[-8:]))
-    app.call(a, "get", ref=mine[-8:])
-    app.call(a, "get", ref=mine)  # a full address
-    app.call(a, "get", ref=f"{mine[-8:]}:A")  # the form of a group
-    app.call(a, "edit", ref=mine[-8:], title="t")
+    filed = addr(app.call(a, "create", path="reticula/put", text="beta", hub=hub[-8:]))
+    app.call(a, "get", path="reticula/get", ref=mine[-8:])
+    app.call(a, "get", path="reticula/get", ref=mine)  # a full address
+    app.call(a, "get", path="reticula/get", ref=f"{mine[-8:]}:A")  # the form of a group
+    app.call(a, "create", path="reticula/edit", ref=mine[-8:], title="t")
     app.settle()
     ana_rows = [(r["tool"], r["ref"]) for r in app.rows() if r["account_id"] == ana.id]
     assert (
         ana_rows
         == [
-            ("put", None),  # a new note names nothing
-            ("put", None),  # a new hub names nothing
-            ("share", hub[-8:]),
-            ("put", hub[-8:]),
-            ("get", mine[-8:]),
-            ("get", mine[-8:]),
-            ("get", mine[-8:]),
-            ("edit", mine[-8:]),
+            ("reticula/put", None),  # a new note names nothing
+            ("reticula/put", None),  # a new hub names nothing
+            ("reticula/share", hub[-8:]),
+            ("reticula/put", hub[-8:]),
+            ("reticula/get", mine[-8:]),
+            ("reticula/get", mine[-8:]),
+            ("reticula/get", mine[-8:]),
+            ("reticula/edit", mine[-8:]),
         ]
     )
 
     # Bo reads Ana's note in the shared hub, and a hub of Ana's: no ref
-    assert "beta" in app.call(b, "get", ref=filed[-8:])
-    app.call(b, "search", query="beta", hub=hub[-8:])
-    app.call(b, "put", text="gamma", hub=hub[-8:])
-    app.call(b, "get", ref=mine[-8:])  # not readable by Bo
-    own = addr(app.call(b, "put", text="delta"))
-    app.call(b, "link", ref=own[-8:], to=hub[-8:])  # first named: Bo's own
+    assert "beta" in app.call(b, "get", path="reticula/get", ref=filed[-8:])
+    app.call(b, "search", q="beta", hub=hub[-8:])
+    app.call(b, "create", path="reticula/put", text="gamma", hub=hub[-8:])
+    app.call(b, "get", path="reticula/get", ref=mine[-8:])  # not readable by Bo
+    own = addr(app.call(b, "create", path="reticula/put", text="delta"))
+    app.call(
+        b, "create", path="reticula/link", ref=own[-8:], to=hub[-8:]
+    )  # first named: Bo's own
     # first named is Ana's; the first of Bo's own is `to`
-    app.call(b, "link", ref=filed[-8:], to=own[-8:])
-    app.call(b, "get", ref=own[-8:])
+    app.call(b, "create", path="reticula/link", ref=filed[-8:], to=own[-8:])
+    app.call(b, "get", path="reticula/get", ref=own[-8:])
     app.settle()
     bo_rows = [(r["tool"], r["ref"]) for r in app.rows() if r["account_id"] == bo.id]
-    assert (
-        bo_rows
-        == [
-            ("share", None),  # the yes to Ana's share: Ana's hub is not named
-            ("get", None),
-            ("search", None),
-            ("put", None),
-            ("get", None),
-            ("put", None),
-            ("link", own[-8:]),
-            ("link", own[-8:]),
-            ("get", own[-8:]),
-        ]
-    )
+    assert bo_rows == [
+        # the yes to Ana's share: Ana's hub is not named
+        ("reticula/share", None),
+        ("reticula/get", None),
+        ("search", None),
+        ("reticula/put", None),
+        ("reticula/get", None),
+        ("reticula/put", None),
+        ("reticula/link", own[-8:]),
+        ("reticula/link", own[-8:]),
+        ("reticula/get", own[-8:]),
+    ]
 
 
 def test_no_column_of_any_row_holds_a_query_a_text_a_title_a_reply_or_a_handle(
@@ -308,16 +320,41 @@ def test_no_column_of_any_row_holds_a_query_a_text_a_title_a_reply_or_a_handle(
     bo = app.person("bo@example.com", "zorbulax")
     a = app.token(ana)
     note = addr(
-        app.call(a, "put", text="wombatnote77 about kumquats", title="zebratitle88")
+        app.call(
+            a,
+            "create",
+            path="reticula/put",
+            text="wombatnote77 about kumquats",
+            title="zebratitle88",
+        )
     )
-    hub = addr(app.call(a, "put", text="hubtext99", kind="hub", title="hubtitle99"))
-    app.call(a, "search", query="quasarflux42 and more")
-    app.call(a, "edit", ref=note[-8:], text="replykumquat55", tags=["tagquince66"])
-    app.call(a, "share", hub=hub[-8:], person="@zorbulax")
-    app.call(a, "share", hub=hub[-8:], person=bo.person_id)
-    app.call(a, "profile", handle="ana2renamed")
+    hub = addr(
+        app.call(
+            a,
+            "create",
+            path="reticula/put",
+            text="hubtext99",
+            t="hub",
+            title="hubtitle99",
+        )
+    )
+    app.call(a, "search", q="quasarflux42 and more")
     app.call(
-        a, "get", ref="ret:" + bo.person_id + "/00000000-0000-7000-8000-000000000000"
+        a,
+        "create",
+        path="reticula/edit",
+        ref=note[-8:],
+        text="replykumquat55",
+        tags=["tagquince66"],
+    )
+    app.call(a, "share", path="reticula/share", hub=hub[-8:], person="@zorbulax")
+    app.call(a, "share", path="reticula/share", hub=hub[-8:], person=bo.person_id)
+    app.call(a, "create", path="reticula/rename", handle="ana2renamed")
+    app.call(
+        a,
+        "get",
+        path="reticula/get",
+        ref="ret:" + bo.person_id + "/00000000-0000-7000-8000-000000000000",
     )
     app.settle()
     rows = app.rows()
@@ -346,7 +383,7 @@ def test_a_connector_sign_in_and_an_operator_token_name_their_client(
         conn.commit()
 
     async def profile(session: Any, init: Any) -> str:
-        result = await session.call_tool("profile", {})
+        result = await session.call_tool("get", {"path": "reticula/profile"})
         return str(result.content[0].text)
 
     with start_live(fresh_db_url) as live:
@@ -641,8 +678,10 @@ def test_with_0_days_nothing_is_queued_written_or_made(
     assert app.log is None
     ana = app.person("ana@example.com", "ana")
     access = app.token(ana)
-    assert app.call(access, "profile").startswith("@ana")
-    assert app.call(access, "put", text="x").startswith("saved note")
+    assert app.call(access, "get", path="reticula/profile").startswith("@ana")
+    assert app.call(access, "create", path="reticula/put", text="x").startswith(
+        "saved note"
+    )
     assert app.rows() == []
     assert not sql(
         app.url,
@@ -686,10 +725,10 @@ def test_a_full_queue_drops_and_counts_and_the_call_still_answers(
     assert log is not None
     ana = app.person("ana@example.com", "ana")
     access = app.token(ana)
-    assert app.call(access, "profile").startswith("@ana")
+    assert app.call(access, "get", path="reticula/profile").startswith("@ana")
     assert inside.wait(10)  # the writer holds the first row, writing
     for _ in range(4):  # two fit in the queue, two do not
-        assert app.call(access, "profile").startswith("@ana")
+        assert app.call(access, "get", path="reticula/profile").startswith("@ana")
     assert log.dropped == 2
     release.set()
     app.settle()
@@ -704,14 +743,14 @@ def test_a_failing_write_is_invisible_to_the_caller_and_warns_once_a_minute(
     assert log is not None
     ana = app.person("ana@example.com", "ana")
     access = app.token(ana)
-    assert app.call(access, "profile").startswith("@ana")
+    assert app.call(access, "get", path="reticula/profile").startswith("@ana")
     app.settle()
     assert (log.written, log.dropped) == (1, 0)
     today = activity.partition_name(utc_today())
     sql(app.url, f"DROP TABLE {today}")  # nothing to write to today
     with caplog.at_level(logging.WARNING, logger="reticula_mcp.activity"):
         for _ in range(3):
-            assert app.call(access, "profile").startswith("@ana")
+            assert app.call(access, "get", path="reticula/profile").startswith("@ana")
             app.settle()
     assert log.dropped == 3
     warned = [r for r in caplog.records if r.name == "reticula_mcp.activity"]
@@ -722,7 +761,7 @@ def test_a_failing_write_is_invisible_to_the_caller_and_warns_once_a_minute(
     with connect(app.url) as c:
         activity.create_partition(c, utc_today())
         c.commit()
-    assert app.call(access, "profile").startswith("@ana")
+    assert app.call(access, "get", path="reticula/profile").startswith("@ana")
     app.settle()
     assert log.written == 2
 
@@ -735,10 +774,10 @@ def test_what_is_queued_is_written_when_the_server_stops(
     ana = app.person("ana@example.com", "ana")
     access = app.token(ana)
     for _ in range(3):
-        app.call(access, "profile")
+        app.call(access, "get", path="reticula/profile")
     assert app.rows() == []  # still waiting for its second
     activity.stop(app.db)
-    assert [r["tool"] for r in app.rows()] == ["profile"] * 3
+    assert [r["tool"] for r in app.rows()] == ["reticula/profile"] * 3
     assert app.log is not None and not app.log.alive()
 
 
@@ -975,13 +1014,13 @@ def test_a_row_queued_before_erase_is_not_written_after_it(
     bo = app.person("bo@example.com", "bobby")
     for who in (ana, bo):
         access = app.token(who)
-        app.call(access, "profile")
-        app.call(access, "profile")
+        app.call(access, "get", path="reticula/profile")
+        app.call(access, "get", path="reticula/profile")
     with connect(app.url) as c:
         activity.erase(c, ana.id)
         c.commit()
     # what comes after is not queued either
-    app.call(app.token(ana), "profile")
+    app.call(app.token(ana), "get", path="reticula/profile")
     activity.record(ana.id, "web sign-in")
     activity.stop(app.db)
     rows = app.rows()

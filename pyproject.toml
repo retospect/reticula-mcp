@@ -36,6 +36,8 @@ classifiers = [
 ]
 dependencies = [
     "mcp>=1.30,<2",
+    # The dispatcher behind the five tools: paths, plugins, help, the search.
+    "mcp-dispatch[mcp]>=0.2.0,<0.3",
     "psycopg[binary,pool]>=3.3.6",
     "pgvector>=0.4",
     "cryptography>=46.0.7",
@@ -47,11 +49,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The search lane's local embedder. Not needed for RETICULA_EMBEDDER=hash.
+# The search lane's local embedder. Since mcp-dispatch 0.2.0 fastembed comes
+# with the library in every install; the extra stays so that
+# `reticula-mcp[fastembed]` keeps its meaning.
 fastembed = ["fastembed>=0.4"]
 
 [project.scripts]
 reticula-mcp = "reticula_mcp.cli:main"
+
+# Plugins: the name is the package, the first part of a path such as
+# reticula/put; the value is the plugin class (mcp-dispatch).
+[project.entry-points."reticula.plugins"]
+reticula = "reticula_mcp.plugins.reticula:Reticula"
 
 [dependency-groups]
 dev = [
@@ -61,6 +70,14 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
 ]
+
+# What `uv run mcp-dispatch check | update | help <path> | call ...` looks at.
+# `call` is what an action gets when it is called from a shell:
+# RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start
+[tool.mcp-dispatch]
+host = "reticula_mcp.host:dispatch"
+contract = "tests/contract/actions.json"
+call = "reticula_mcp.host:shell"
 
 [project.urls]
 Homepage = "https://github.com/retospect/reticula-mcp"
@@ -101,8 +118,11 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["B007", "E402", "F841", "RUF012", "RUF015", "RUF059", "S113"]
+"tests/**" = ["B007", "D417", "E402", "F841", "RUF012", "RUF015", "RUF059", "S113"]
 "src/**" = ["RUF059"]
+# Published actions document the arguments an assistant sends, not the call
+# context the dispatcher adds; `mcp-dispatch check` looks at them instead.
+"src/reticula_mcp/plugins/**" = ["RUF059", "D417"]
 
 [tool.ruff.format]
 exclude = ["*.md"]
@@ -111,7 +131,7 @@ exclude = ["*.md"]
 python_version = "3.12"
 check_untyped_defs = true
 warn_unused_ignores = true
-files = ["src", "tests"]
+files = ["src", "tests", "trials"]
 
 [[tool.mypy.overrides]]
 # tests index fetched rows and Optional results without ceremony

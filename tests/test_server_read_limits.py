@@ -143,9 +143,9 @@ def test_a_late_cancel_does_nothing_to_the_next_call(fresh_db_url):
 
 def test_the_read_rate_through_the_server(fresh_db_url, token):
     with start_live(fresh_db_url, read_rate="2/minute") as live:
-        assert "search" in call(live, token, "search", query="kiln")
-        assert "search" in call(live, token, "search", query="kiln")
-        third = call(live, token, "search", query="kiln")
+        assert "search" in call(live, token, "search", q="kiln")
+        assert "search" in call(live, token, "search", q="kiln")
+        third = call(live, token, "search", q="kiln")
     assert third.startswith("[error:RateLimited] read limit reached (2/minute);")
     assert "try again in" in third
 
@@ -165,11 +165,11 @@ def test_reads_at_once_through_the_server(fresh_db_url, token, monkeypatch):
     with start_live(fresh_db_url, read_concurrency=1) as live:
         first: dict[str, str] = {}
         holder = threading.Thread(
-            target=lambda: first.update(out=call(live, token, "search", query="kiln"))
+            target=lambda: first.update(out=call(live, token, "search", q="kiln"))
         )
         holder.start()
         assert entered.wait(10)
-        second = call(live, token, "get", ref="abcdef12")
+        second = call(live, token, "get", path="reticula/get", ref="abcdef12")
         gate.set()
         holder.join(10)
     assert second == (
@@ -185,10 +185,10 @@ def test_a_read_past_its_time_is_stopped(fresh_db_url, token, monkeypatch):
 
     monkeypatch.setattr(search_handlers, "search", sleeps)
     with start_live(fresh_db_url, read_seconds=0.5) as live:
-        out = call(live, token, "search", query="kiln")
+        out = call(live, token, "search", q="kiln")
         assert out.startswith("[error:Unavailable] the request took longer than 0.5 s")
         monkeypatch.setattr(search_handlers, "search", lambda c, v, **p: "fine")
-        assert call(live, token, "search", query="kiln") == "fine"  # the pool works
+        assert call(live, token, "search", q="kiln") == "fine"  # the pool works
 
 
 def test_the_settings_are_read_and_checked():

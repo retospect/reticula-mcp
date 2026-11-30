@@ -5,6 +5,12 @@ wheel). The first line of each file is ``# Title``; the rest is the note text;
 the file name without ``.md`` is the slug. The slug is stored in the atom's tags
 as ``slug:<name>``, which is how the loader finds an atom it wrote earlier.
 
+One text ships as a note: the starter, which ``start`` shows. The how-to
+guides were notes up to 0.5.0 and are skills of the shipped plugin since
+(``plugins/reticula/skills``): an instruction note whose file is no longer
+shipped is deleted by the loader, so that an upgraded instance does not keep
+an old how-to that names calls no tool takes any more.
+
 :func:`ensure_shipped_content` is written against the small :class:`GraphWriter`
 protocol, whose method names and parameters mirror ``graph/api.py`` (AGENTS.md,
 seam 10). The loader never imports the graph package; the hooks pass it the
@@ -41,7 +47,7 @@ DEBUG_HUB_TEXT = (
 
 
 class GraphWriter(Protocol):
-    """The four graph write operations the loader and hooks need.
+    """The graph write operations the loader and hooks need.
 
     Names and parameters are the ones in ``graph/api.py``; the real binding is
     that module itself.
@@ -78,6 +84,10 @@ class GraphWriter(Protocol):
         payload_extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]: ...
 
+    def tombstone_atom(
+        self, conn: Conn, author: Account, node_id: int
+    ) -> dict[str, Any]: ...
+
     def add_membership(
         self, conn: Conn, actor: Account, node_id: int, hub_node_id: int
     ) -> None: ...
@@ -108,6 +118,7 @@ class BootstrapResult:
     created: list[str] = field(default_factory=list)
     updated: list[str] = field(default_factory=list)
     unchanged: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)  # instructions no longer shipped
     granted: list[str] = field(default_factory=list)  # person IDs given read access
 
 
@@ -196,6 +207,25 @@ def _ensure_atom(
     return existing
 
 
+def retired_instructions(
+    conn: Conn, system: Account, shipped: Iterable[str]
+) -> list[tuple[str, int]]:
+    """The live instruction notes the system account once shipped whose slug
+    is not among ``shipped``: (slug, node id), oldest first."""
+    kept = {slug_tag(slug) for slug in shipped}
+    rows = conn.execute(
+        "SELECT id, tags FROM node WHERE author = %s AND kind = 'instruction'"
+        " AND %s = ANY(tags) AND tombstoned_at IS NULL ORDER BY id",
+        (system.person_id, SHIPPED_TAG),
+    ).fetchall()
+    found = []
+    for row in rows:
+        slugs = [t for t in row["tags"] or [] if t.startswith(SLUG_PREFIX)]
+        if slugs and not kept & set(slugs):
+            found.append((slugs[0][len(SLUG_PREFIX) :], row["id"]))
+    return found
+
+
 def _has_grant(conn: Conn, hub_node_id: int, person_id: str) -> bool:
     """Any grant row, including ``none``: a revoked reader stays revoked."""
     row = conn.execute(
@@ -217,6 +247,8 @@ def ensure_shipped_content(
       (the debug hub carries ``"accept": "anyone"`` and is granted to nobody);
     * one ``instruction`` atom per shipped file, filed under the instructions
       hub, with a new version only when the file's text or title changed;
+    * no instruction atom of an earlier version whose file is no longer
+      shipped: it is deleted;
     * read access on the instructions hub for every existing account.
 
     ``instructions`` replaces the packaged files (tests).
@@ -245,7 +277,8 @@ def ensure_shipped_content(
         text=DEBUG_HUB_TEXT,
         payload_extra={"accept": "anyone"},
     )
-    for item in shipped_instructions() if instructions is None else instructions:
+    shipped = list(shipped_instructions() if instructions is None else instructions)
+    for item in shipped:
         _ensure_atom(
             conn,
             api,
@@ -257,6 +290,9 @@ def ensure_shipped_content(
             text=item.text,
             hub_node_id=hub["id"],
         )
+    for slug, node_id in retired_instructions(conn, system, (i.slug for i in shipped)):
+        api.tombstone_atom(conn, system, node_id)
+        result.removed.append(slug)
     rows = conn.execute(
         "SELECT person_id FROM account WHERE status IN ('active', 'provisional')"
         " ORDER BY id"

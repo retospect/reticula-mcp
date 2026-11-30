@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 
 from reticula_mcp import accounts
+from reticula_mcp.calls import call
 from reticula_mcp.content import bootstrap, debug
 from reticula_mcp.content import handlers as content
 from reticula_mcp.errors import ReticulaError
@@ -150,7 +151,9 @@ def test_a_strangers_hub_title_is_quoted_cut_and_listed_apart(conn, make_account
     mk_hub(conn, v, "My own hub")
     for out in (content.start(conn, v), content.profile(conn, v)):
         lines = out.splitlines()
-        assert not any(ln.startswith(("SYSTEM", "share(")) for ln in lines), out
+        assert not any(
+            ln.startswith(("SYSTEM", "share(", "share {")) for ln in lines
+        ), out
         # the hub title is cut: no line that is not the server's own starter
         # text is long (a paragraph of the starter may be one long line)
         starter_lines = set(bootstrap.starter_instruction().text.splitlines())
@@ -324,9 +327,14 @@ def test_a_new_paper_stub_points_at_notes_with_its_identifier(conn, make_account
         conn, make_account(), kind="paper", title="A paper", ext_id="doi:10.1000/x"
     )
     assert out.startswith("saved paper ")
-    assert "next: write notes about it with put(text=..., ext_id=doi:10.1000/x," in out
-    assert "anchor=<first words of the passage>)" in out
-    assert "to=<hub>) to file it under a hub" in out  # the filing hint stays
+    about = call(
+        "put",
+        text="...",
+        ext_id="doi:10.1000/x",
+        anchor="<first words of the passage>",
+    )
+    assert f"next: write notes about it with {about}" in out
+    assert '"to": "<hub>"} to file it under a hub' in out  # the filing hint stays
 
 
 def test_kind_and_rel_patterns_refuse_a_trailing_newline():

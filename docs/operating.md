@@ -81,11 +81,11 @@ The commands are written for the Docker Compose files in [`deploy/`](../deploy) 
    ../scripts/smoke http://127.0.0.1:8787
    ```
 
-   It walks the path an assistant takes: discovery, client registration, sign-up, token exchange, then `start`, `put`, `search`, `get` and `delete` over MCP, and it revokes its tokens at the end. It prints one line per step, 14 in all. Each must start with `ok`.
+   It walks the path an assistant takes: discovery, client registration, sign-up, token exchange, then a start, a note written, a search, a read and a delete over MCP, and it revokes its tokens at the end. It prints one line per step, 14 in all. Each must start with `ok`.
 
    Each run leaves one account named `smoke-<id>@example.com`, one registered client and one erased note. The last lines of the output list them. Each run also counts as one sign-up from your address, so with the default limit the sixth run within an hour fails at `sign-up` with status 429. To sign in to an account from an earlier run instead, pass `--email` and put its password in `SMOKE_PASSWORD`.
 
-   A second script, `../scripts/oauth-client-check`, takes the same arguments and lets the OAuth client of the MCP Python SDK sign in, call `start` and renew its token; it prints 12 lines that must start with `ok`, and it leaves an account named `sdk-<id>@example.com` and counts as a sign-up too.
+   A second script, `../scripts/oauth-client-check`, takes the same arguments and lets the OAuth client of the MCP Python SDK sign in, make the start call and renew its token; it prints 12 lines that must start with `ok`, and it leaves an account named `sdk-<id>@example.com` and counts as a sign-up too.
 
 6. Decide how assistants reach the server before you connect the first one. An assistant that runs on this machine can use `http://127.0.0.1:8787/mcp` as it is. For every other assistant, do the next section first: a later change of the public address disconnects every assistant that signed in.
 
@@ -357,8 +357,8 @@ To take the public name down, run `docker compose stop tailscale`. This was not 
 | Client registrations per client address | `RETICULA_REGISTER_RATE`, default `20/hour` |
 | Failed sign-ins for one e-mail address from one client address | 6 in 15 minutes |
 | Failed sign-ins from one client address | 30 in 15 minutes |
-| Writes per account (`put`, `edit`, `link`, `share`, `delete`) | `RETICULA_WRITE_RATE`, default `600/hour` |
-| Reads per account (`start`, `profile`, `search`, `get`, `share` without a person) | `RETICULA_READ_RATE`, default `300/minute` |
+| Writes per account (every call through `create`, `destroy` or `share`) | `RETICULA_WRITE_RATE`, default `600/hour` |
+| Reads per account (every call through `get` or `search`) | `RETICULA_READ_RATE`, default `300/minute` |
 | Reads of one account at once | `RETICULA_READ_CONCURRENCY`, default `4` |
 | Time for one read | `RETICULA_READ_SECONDS`, default `20` seconds, then the tool answers `Unavailable` |
 | Time for one database statement of a tool call | 15 seconds, then the tool answers `Unavailable` |
@@ -391,7 +391,7 @@ A line has the time in UTC, the method, the path without its query string, the s
 
 Behind a proxy that is not in `RETICULA_TRUSTED_PROXIES`, `from=` is the proxy's address on every line. Measured with a Caddy container at `172.31.89.10` in front: with nothing trusted the lines had `from=172.31.89.10`, also for a request that sent an `X-Forwarded-For` of its own, and with that address trusted they had the address the proxy saw the caller come from. A process on the host reaches the server from the gateway address, so that is what `from=` shows for a tunnel on the host. With the gateway trusted, a request that carried `X-Forwarded-For: 203.0.113.7` was logged with `from=203.0.113.7`, and one without the header with the gateway address.
 
-A request for `/healthz` that gets status 200 leaves no line, because the container asks every few seconds. A tool that fails answers with status 200 and its error as text. Its line has no reason: a `get` for a note that does not exist was logged as `POST /mcp 200`.
+A request for `/healthz` that gets status 200 leaves no line, because the container asks every few seconds. A tool that fails answers with status 200 and its error as text. Its line has no reason: a read of a note that does not exist was logged as `POST /mcp 200`.
 
 A line never holds a request body, a token, a note, or what a tool was asked and answered. After the runs for the next part (a sign-up, sign-ins, a wrong password, tokens, a renewal, and tool calls that wrote and searched a note) the log was searched for the passwords, the access and refresh tokens, the authorization codes, the `state` and PKCE values, the hidden values of the sign-in page, the e-mail address, the handle, and the title and text of the note. None of them was in it. Of the client id, which has 26 characters, it held the first 10.
 
@@ -670,6 +670,31 @@ Both ways were rehearsed on 2026-11-26, on copies of a running 0.4.1 instance wi
 
 Not tried: the account page through Tailscale Funnel, and the way back, which is the dump of step 1 (from 0.4.1) or the backup before the upgrade (from 0.4.3).
 
+0.6.0 adds no migration. From 0.5.0, move the clone and run steps 3 and 4 above. The first start, or `reticula-mcp migrate`, prints `schema is up to date` and changes the shipped notes: the starting instruction gets a new version, and the six how-to notes are deleted, because the how-to guides are files of the server from this version on.
+
+What changes for the people who use the server:
+
+- The nine tools are five: `get`, `search`, `create`, `destroy` and `share`. A connected assistant has to read the tool list again, which most clients do when the connection is opened anew, and a permission the person gave for one of the old tools ("always allow `put`") is gone. A client that asks per tool now asks per kind of risk: reading, writing, deleting, sharing.
+- A call names a path: what was `put(text="...")` is `create {"path": "reticula/put", "text": "..."}`. Nothing translates the old calls. A client that still holds the old tool list is answered `Unknown tool: put` for a tool that is gone. `get` and `search` kept their names, and with the arguments of 0.5.0 they are refused with what is missing: the path, or `q` with the signature of the search. A path sent through the wrong tool is refused with the name of the tool that takes it.
+- The how-to guides are read with `get {"path": "skill/get", "name": "share-a-hub"}` and are no longer notes in the hub "Reticula instructions", which now holds the starting instruction alone. The id of an old how-to note answers as deleted.
+- The line a person pasted into an app's instructions under an earlier version says "call its start tool at the beginning of every conversation". There is no tool of that name any more: the start call is `get` with the path `reticula/start`, which the server's own instructions say. The old line still works: with it in the app's instructions, Haiku began 40 of 40 new conversations with the start call, as with the line `/connect` shows now (`docs/trials.md`, "The five tools of 0.6.0"). People who paste it anew should take the new one.
+- The activity log names a call by its path (`reticula/put`, `search`). Rows written before keep the old tool names.
+
+No setting is new.
+
+Tried on 29 Nov 2026: a database made and used by 0.5.0 as released (an account, a hub, a note in it, a share that waits), then `reticula-mcp migrate` and `serve` of 0.6.0 on it, outside Docker. The six how-to notes were deleted and their vectors with them, the starting instruction had a new version, and the record log grew by those seven records; a second `migrate` changed nothing. The note and the hub of 0.5.0 were found, read and edited through the five tools, and the share that waited was shown to the person it is for with the calls of 0.6.0.
+
+The steps above were run with `docker compose` on 30 Nov 2026, on a stack of its own: 0.5.0 from PyPI with the files of `v0.5.0`, then the clone moved to the tree of the release and the image built from it with `compose.source.yaml`, because 0.6.0 was not on PyPI yet. Docker 29.8.2 and Compose 5.5.0 on a Mac. Under 0.5.0, two accounts connected through the sign-in page, and a third, made with `reticula-mcp account create`, got a token from `reticula-mcp token`. They wrote two hubs and six notes, one of them private, one edited and one deleted. One share was accepted and one waited.
+
+- The command of step 3 took 43 seconds, during which 0.5.0 kept answering. The requirements of 0.6.0 differ from those of 0.5.0, so the build installed them anew and fetched and checked the model again; the first steps of the image came from Docker's build cache. `/healthz` was asked every 0.1 seconds and was without an answer for 1.8 seconds.
+- The server logged `schema is up to date`, and the ledger held 29 migrations before and after. At that start the record log grew by seven records, all signed by the instance's account: a new version of the starting instruction and the deletion of each of the six how-to notes. Their six vectors were removed. The row counts were taken after the calls below; every other difference is one of those calls.
+- Without a new sign-in, the minted token and the access token of a sign-in under 0.5.0 answered the start call, and the refresh token from 0.5.0 returned a new pair whose access token answered it. The account made with `account create` signed in with the password it had before. `scripts/smoke` (14 steps) and `scripts/oauth-client-check` (12 steps) of 0.6.0 passed.
+- The notes read back with the ids, the texts and the version hashes they had. The private note answered its author and nobody else. The share accepted under 0.5.0 still gave access. The share that waited was shown to the person it is for with the calls of 0.6.0, and one of them accepted it. The note deleted under 0.5.0 answered as deleted, and so did the ids of the six how-to notes. The activity log named the calls made after the switch by their paths.
+- One client stayed connected across the switch: a session of the MCP Python SDK 1.30.0, opened under 0.5.0 with the list of nine tools and used again afterwards without connecting anew. `put`, `start` and `delete` were each answered `Unknown tool: put`, with the tool's own name. `get` with the arguments of 0.5.0 was answered `[error:BadInput] a call needs a "path": "<package>/<action>"` and the hint `the path "?" lists what is installed`. `search` with `query` was answered ``[error:BadInput] search: unknown argument `query`; `q` is missing`` and the signature. The tool list read again held the five tools, and the start call then worked in the same session. None of the five refused calls left a line in the activity log.
+- The server container used 379 MiB after the start.
+
+Not tried: the image of 0.6.0 from PyPI, which is what `compose.yaml` alone builds and which exists only once the release is published; Docker on Linux, where the key file belongs to uid 10001; an assistant in a conversation that began before the switch, since the session above is a script and not a model; the connector of claude.ai. The way back without a restore was tried: [Go back to the older version](#go-back-to-the-older-version).
+
 Migrations only move forward and each file runs in its own transaction. A migration file that has already been applied is never edited; changes arrive as new files. If the server reports that an applied file has changed, you are running mismatched code and database: do not continue.
 
 The version-zero note format may still change. Read the release notes before you upgrade across a format change.
@@ -718,6 +743,8 @@ That is safe only when the release notes of the newer version say that its migra
 In the drill 0.1.0 from PyPI ran on a database that 0.1.1 from PyPI had migrated, with 0203 and 0301 in the ledger. It gave the same 112 replies as 0.1.0 on its own schema with the same data: the replies were recorded under 0.1.0, the stack went to 0.1.1 and back with nothing written in between, and none of the 112 differed afterwards. Its smoke test passed there. Notes written under 0.1.1 read back under 0.1.0, tokens issued under 0.1.1 worked, and a link written under 0.1.0 on the migrated database was there under 0.1.1 again. The switch back left the server without an answer for 1.5 seconds. That is a measurement for 0.1.0 and these two migrations, not a promise for any other pair of versions.
 
 0.1.1 from PyPI started on a database that 0.2.0 had run on, and its check did not refuse: 0.2.0 adds no migration, so the ledger held none that 0.1.1 does not know. With nothing written in between, none of the 112 replies recorded under 0.1.1 before the switch differed afterwards. Notes written under 0.2.0 read back under 0.1.1, tokens minted and refreshed under 0.2.0 worked, and the smoke test of 0.1.1 passed. The two switches back left the server without an answer for 1.3 and 1.9 seconds.
+
+0.5.0 from PyPI started on a database that 0.6.0 had used, and its check did not refuse: 0.6.0 adds no migration. This was the stack of the drill of 30 Nov 2026, with `RETICULA_VERSION=0.5.0` and the files of `v0.5.0` again and no restore. At its start 0.5.0 wrote the six how-to notes again, as new notes with new ids, and a further version of the starting instruction with its own text. The ids the how-to notes had before the upgrade stayed deleted. The nine tools answered, and a note edited under 0.6.0 read back with that edit. Going forward again, 0.6.0 deleted the six new notes and wrote its starting instruction once more. So each trip back and forth adds 20 records to the log and leaves six more deleted instruction notes. With both images built, the two switches took 10.7 and 10.2 seconds and left the server without an answer for 1.7 seconds each.
 
 ## The key file
 
@@ -1152,7 +1179,8 @@ The following was measured up to 0.4.1, when the server downloaded a model at it
 | The key that signs the backups | `deploy/backup-signing.key`; the file that checks the signatures, `allowed_signers`, also on your own computer |
 | The key file that encrypts the accounts' private keys | `deploy/secrets/reticula.key`, which git ignores. Its copy belongs elsewhere, not beside the backups |
 | The identity of the Tailscale node of `compose.tailscale.yaml` | Docker volume `reticula_reticula-tailscale` |
-| Shipped instruction texts | inside the installed package; copied into the database when migrations run |
+| The starting instruction | inside the installed package; copied into the database when migrations run |
+| The how-to guides | inside the installed package, read from there; not in the database |
 
 ## Without Docker
 
@@ -1165,7 +1193,7 @@ reticula-mcp serve
 
 `serve` refuses to start when migrations are pending. `serve --migrate` applies them first. `serve --host H --port P` overrides `RETICULA_HOST` and `RETICULA_PORT`. The defaults are `127.0.0.1` and `8787`. Run the server under a process manager so it comes back after a reboot.
 
-`migrate` is safe to run any number of times. Besides applying schema files, it creates the system account (handle `reticula`, no password, cannot sign in) and loads the shipped instructions. The instructions are written as notes by the system account, in a hub that every account can read. It also creates the debug hub. A second run changes nothing. A new version of a shipped note is written only when its text changed in the release you installed.
+`migrate` is safe to run any number of times. Besides applying schema files, it creates the system account (handle `reticula`, no password, cannot sign in) and loads the starting instruction. It is written as a note by the system account, in a hub that every account can read. It also creates the debug hub. A second run changes nothing. A new version of a shipped note is written only when its text changed in the release you installed, and a shipped note whose text is no longer part of the release is deleted: since 0.6.0 the six how-to guides are files of the server, so the first `migrate` of 0.6.0 deletes the six how-to notes of an earlier version.
 
 The other commands on this page are the same without the `docker compose exec app` prefix. Back up with `pg_dump --format=custom "$RETICULA_DATABASE_URL"`, and restore with `pg_restore --no-owner --no-comments --single-transaction` into an empty database before the first `migrate`; the forms of these commands without Docker were not run.
 

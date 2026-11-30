@@ -8,14 +8,16 @@
     uv build && scripts/check-wheel
 
 It checks that the version is the same in pyproject.toml, in the package and in
-the wheel, that the wheel holds every file of src/reticula_mcp (migrations and
-instruction files included), that it declares the dependencies and the
+the wheel, that the wheel holds every file of src/reticula_mcp (migrations, the
+starter instruction and the how-to guides of the shipped plugin, its skills,
+with their index included), that it declares the dependencies and the
 `reticula-mcp` command, and that the command runs after the wheel is installed
 into a new, empty environment. One line per check; exit status 1 on a failure.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -26,6 +28,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "reticula_mcp"
+#: the one text that ships as a note, and where the how-to guides are
+STARTER = f"{PACKAGE}/content/instructions/starter.md"
+SKILLS = f"{PACKAGE}/plugins/reticula/skills/"
 
 
 def ok(step: str, detail: str) -> None:
@@ -58,6 +63,11 @@ def main() -> None:
         info = f"{PACKAGE}-{version}.dist-info"
         metadata = archive.read(f"{info}/METADATA").decode("utf-8")
         entry_points = archive.read(f"{info}/entry_points.txt").decode("utf-8")
+        index = (
+            archive.read(f"{SKILLS}index.json").decode("utf-8")
+            if f"{SKILLS}index.json" in names
+            else None
+        )
 
     source = ROOT / "src"
     tree = {
@@ -77,6 +87,28 @@ def main() -> None:
         f"{len(packed)} files, the same as in src/{PACKAGE}:"
         f" {migrations} migrations, {other} other data files",
     )
+
+    # What an assistant is given to read: a wheel without it starts and
+    # answers, with no starter in `start` and no guide to find.
+    if STARTER not in packed:
+        fail("texts", f"{STARTER} is not in the wheel")
+    guides = sorted(
+        name[len(SKILLS) : -len(".md")]
+        for name in packed
+        if name.startswith(SKILLS) and name.endswith(".md")
+    )
+    if not guides:
+        fail("texts", f"no how-to guide ({SKILLS}*.md) is in the wheel")
+    if index is None:
+        fail("texts", f"{SKILLS}index.json is not in the wheel")
+    listed = sorted(json.loads(index)["skills"])
+    if listed != guides:
+        fail(
+            "texts",
+            f"{SKILLS}index.json lists {', '.join(listed) or 'nothing'}, the wheel"
+            f" holds {', '.join(guides)}; run `uv run mcp-dispatch update`",
+        )
+    ok("texts", f"the starter, {len(guides)} how-to guides and their index")
 
     if f"Version: {version}" not in metadata.splitlines():
         fail("metadata", f"the wheel does not say Version: {version}")

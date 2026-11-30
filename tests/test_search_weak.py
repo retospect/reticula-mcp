@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from reticula_mcp.calls import call
 from reticula_mcp.search import find, handlers
 from tests.graph_support import mk_hub, mk_note, share
 from tests.search_support import (
@@ -58,7 +59,7 @@ def test_nothing_at_the_cut_shows_the_nearest_under_their_own_line(
     assert out.startswith('search "glowing coastal tower": no results.')
     assert rows == [] and len(weak) == find.WEAK_SHOWN
     assert out.index(handlers.WEAK) < out.index(weak[0])
-    assert "get(ref) reads one of those above" in out
+    assert f"{call('get', ref='<id>')} reads one of those above" in out
 
 
 def test_a_match_by_meaning_shows_no_weak_rows(conn, make_account, model):

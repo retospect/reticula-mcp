@@ -42,7 +42,16 @@ from mcp import ClientSession, types
 from mcp.client.streamable_http import streamable_http_client
 
 REDIRECT = "http://127.0.0.1:53682/callback"
-TOOLS = ["start", "profile", "search", "get", "put", "edit", "link", "delete", "share"]
+TOOLS = ["get", "search", "create", "destroy", "share"]
+#: what this script calls: the tool each goes through and its path; the
+#: search is a tool of its own and takes none
+CALLS: dict[str, tuple[str, str | None]] = {
+    "start": ("get", "reticula/start"),
+    "put": ("create", "reticula/put"),
+    "search": ("search", None),
+    "get": ("get", "reticula/get"),
+    "delete": ("destroy", "reticula/delete"),
+}
 ADDRESS = re.compile(r"ret:p[a-z2-7]{26}/[0-9a-f-]{36}")
 STEP_WIDTH = 14
 
@@ -431,15 +440,34 @@ def step_token(
 
 
 async def call(
-    run: Run, session: ClientSession, tool: str, allow_error: bool = False, **args: Any
+    run: Run,
+    session: ClientSession,
+    action: str,
+    allow_error: bool = False,
+    **args: Any,
 ) -> str:
+    tool, path = CALLS[action]
     result = await session.call_tool(
-        tool, args, read_timeout_seconds=timedelta(seconds=run.timeout)
+        tool,
+        {"path": path, **args} if path else args,
+        read_timeout_seconds=timedelta(seconds=run.timeout),
     )
     text = "\n".join(c.text for c in result.content if isinstance(c, types.TextContent))
     if not allow_error and (result.isError or text.startswith("[error:")):
-        fail(f"{tool}: {text.splitlines()[0] if text else 'error without text'}")
+        name = path or tool
+        fail(f"{name}: {text.splitlines()[0] if text else 'error without text'}")
     return text
+
+
+async def delete(run: Run, session: ClientSession) -> None:
+    """Both calls of a delete. The first deletes nothing and names the call
+    that confirms it; the smoke test is the person here and says yes."""
+    reply = await call(run, session, "delete", ref=run.note)
+    confirm = re.search(r'"ref": "([^"]+:yes-[0-9a-f]+)"', reply)
+    if not confirm:
+        fail("the first delete names no confirming call")
+    await call(run, session, "delete", ref=confirm.group(1))
+    run.note_deleted = True
 
 
 async def mcp_steps(run: Run, session: ClientSession) -> None:
@@ -481,7 +509,7 @@ async def mcp_steps(run: Run, session: ClientSession) -> None:
     run.ok(f"saved {run.note[-8:]}")
 
     run.begin("search")
-    reply = await call(run, session, "search", query=run.marker)
+    reply = await call(run, session, "search", q=run.marker)
     if title not in reply and run.note[-8:] not in reply:
         fail(f"search for the marker did not find the note: {reply.splitlines()[0]}")
     run.ok("found the note")
@@ -493,13 +521,7 @@ async def mcp_steps(run: Run, session: ClientSession) -> None:
     run.ok("marker in the reply")
 
     run.begin("delete")
-    reply = await call(run, session, "delete", ref=run.note)
-    # From 0.5.0 a delete asks first and names the call that confirms it; the
-    # smoke test is the person here and says yes. An older server deletes at once.
-    confirm = re.search(r'delete\(ref="([^"]+:yes-[0-9a-f]+)"\)', reply)
-    if confirm:
-        await call(run, session, "delete", ref=confirm.group(1))
-    run.note_deleted = True
+    await delete(run, session)
     reply = await call(run, session, "get", allow_error=True, ref=run.note)
     if run.marker in reply:
         fail("the marker is still in the reply after delete")
@@ -510,8 +532,7 @@ async def cleanup_note(run: Run, session: ClientSession) -> None:
     run.step = "cleanup"
     run.started = time.monotonic()
     try:
-        await call(run, session, "delete", ref=run.note)
-        run.note_deleted = True
+        await delete(run, session)
         run.ok("deleted the note", name="cleanup delete")
     except Exception as exc:
         run.fail_line(f"{type(exc).__name__}: {exc}", name="cleanup delete")

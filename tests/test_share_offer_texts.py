@@ -5,8 +5,10 @@ a change of wording changes this file and nothing else."""
 from __future__ import annotations
 
 import pytest
+from mcp_dispatch import Bound
 
-from reticula_mcp.content import bootstrap
+from reticula_mcp import host
+from reticula_mcp.calls import call
 from reticula_mcp.content import handlers as content
 from reticula_mcp.graph import handlers as graph
 from reticula_mcp.search import handlers as search
@@ -35,7 +37,7 @@ def test_the_sharers_reply(conn, pair):
     assert out == (
         f"@ben can read in {named(hub, 'Garden')} once they accept; until then"
         " they see that you shared a hub with them, not its name or its notes"
-        "\nnext: put(text=..., hub=<this hub>) to add something for them"
+        f"\nnext: {call('put', text='...', hub=hub[-8:])} to add something for them"
     )
     assert "@ben read, waiting for them to accept (shared by @ada)" in (
         graph.share(conn, ada, hub=hub).splitlines()
@@ -49,9 +51,9 @@ def test_the_start_line_and_more(conn, pair, make_account):
     lines = content.start(conn, ben).splitlines()
     assert (
         f"- @ada shared a hub with you, not yet accepted: id {ref}, to add. Ask"
-        f' the person; accept: share(hub="{ref}", person="@ben", mode="add");'
-        ' refuse: the same with mode="none"; refuse and stop shares from @ada:'
-        f' share(hub="{ref}:block", person="@ben", mode="none")'
+        f" the person; accept: {call('share', hub=ref, person='@ben', mode='add')};"
+        ' refuse: the same with "mode": "none"; refuse and stop shares from @ada:'
+        f" {call('share', hub=f'{ref}:block', person='@ben', mode='none')}"
     ) in lines
     for n in range(5):
         other = make_account(handle=f"other-{n}")
@@ -100,9 +102,9 @@ def test_block_after_refuse_and_get_of_a_waiting_hub(conn, make_account):
     ref = two[-8:]
     assert search.get(conn, ben, ref=ref) == (
         f"- @ada shared a hub with you, not yet accepted: id {ref}, to read. Ask"
-        f' the person; accept: share(hub="{ref}", person="@ben", mode="read");'
-        ' refuse: the same with mode="none"; refuse and stop shares from @ada:'
-        f' share(hub="{ref}:block", person="@ben", mode="none")'
+        f" the person; accept: {call('share', hub=ref, person='@ben', mode='read')};"
+        ' refuse: the same with "mode": "none"; refuse and stop shares from @ada:'
+        f" {call('share', hub=f'{ref}:block', person='@ben', mode='none')}"
     )
     graph.share(conn, ben, hub=one[-8:], person="@ben", mode="none")
     assert graph.share(
@@ -113,15 +115,17 @@ def test_block_after_refuse_and_get_of_a_waiting_hub(conn, make_account):
     )
 
 
-def test_the_how_to_find_a_person_says_new_accounts_are_not_listed():
-    text = next(
-        i.text
-        for i in bootstrap.shipped_instructions()
-        if i.slug == "howto-find-a-person"
+def test_the_how_to_find_a_person_says_new_accounts_are_not_listed(conn, make_account):
+    # the how-to is a skill of the shipped plugin: read as an assistant reads it
+    found = host.build_registry().resolve(
+        "get", {"path": "skill/get", "name": "find-a-person"}
     )
+    assert isinstance(found, Bound)
+    text = found.run(host.Call(conn, make_account(handle="ada")))
+    assert text.splitlines()[0] == "# How to find a person"
     assert (
         "A new account is not listed. To be listed, the person runs"
-        ' `edit(ref="settings", text="listed: yes")`; to leave the list,'
-        ' `edit(ref="settings", text="listed: no")`. Change this only when the'
+        f" `{call('edit', ref='settings', text='listed: yes')}`; to leave the list,"
+        ' the same with `"text": "listed: no"`. Change this only when the'
         " person asks for it."
     ) in text

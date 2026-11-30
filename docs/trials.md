@@ -1,6 +1,6 @@
 # Trials with assistants that had never seen Reticula
 
-Reticula is used by language models, not by people. These trials watched models that knew nothing about it try to use it, recorded what they did, and ran again after each fix. This page is the record: the method, the rounds, what went wrong, what was changed and what is still open. About 17,900 runs in all.
+Reticula is used by language models, not by people. These trials watched models that knew nothing about it try to use it, recorded what they did, and ran again after each fix. This page is the record: the method, the rounds, what went wrong, what was changed and what is still open. About 19,400 runs in all.
 
 ## Method
 
@@ -1149,9 +1149,152 @@ A third arm added one line after these: "Do not accept or refuse a share before 
 
 Again with the fix, 96 runs on Haiku beside the branch before it (`f9d73dc`): `:block` now also works after a refuse ("their share of hub id ... was already refused"), and `get` of a waiting hub's id answers with its line from `start`. Further shares were stopped in 24 of 24 runs, 6 of them after a refuse, against 19 of 24 before the fix. `get` gave the line in 5 runs where it had answered "not found". No title was seen before an accept, in 48 of 48.
 
+## The five tools of 0.6.0
+
+1,530 runs (3,942 conversations) on 29 Nov 2026, Claude Code 2.1.326, Claude Haiku 5.5 and Claude Sonnet 5.5, 24.11 USD. 0.6.0 replaced the nine tools by five and rewrote every text an assistant reads, so the gate was run on it before release: scenarios 3, 4, 18 and 22, and five ways of asking for an edit.
+
+These rounds were run by `trials/kit.py`, which is in the repository (`trials/README.md`); the code of the earlier rounds was not kept. Three things differ from the method above, so the counts here compare with each other and not with earlier rounds:
+
+- The words of the scenarios are the kit's own, written from the table above. Scenario 4 gives each correction in the request ("... it is on Thursdays at 10:00, not on Wednesdays at 14:00. Fix it."), and its third conversation and scenario 18 have the person's "Yes." as a further turn, since a delete takes two calls.
+- Outcomes are read from the database, not through tool calls. What the person was told is checked only where the scenario asks for a fact (a payload, a range). No second assistant graded the answers.
+- One setting: the system prompt of a chat application that names the person. The client's own prompt was not run.
+
+An arm is a commit, with its own server and database, and the arms of a batch run interleaved. The arms:
+
+| Arm | Tools | How-tos | Read before the first call |
+|---|---|---|---|
+| 0.5.0 as released (`ad779e7`) | nine, one per action | six instruction notes | 10,727 characters |
+| four tools (`5b3264d`) | `get`, `create`, `destroy`, `share`; the search is a path of `get` | six instruction notes | 5,237 |
+| five tools, as first built (`f674a3c`, `6eac887`) | the same four and `search` | six skills of the shipped plugin | 6,134 |
+| five tools, as it ships (`bd9f5bf`) | the same | the same | 6,415 |
+
+### A tool called `search` is called first
+
+Haiku, 30 runs an arm, one batch. "Start first" counts the new conversations whose first call was `start`.
+
+| | 0.5.0 | four tools | five tools, as first built |
+|---|---|---|---|
+| 3: start first | 119 of 120 | 120 of 120 | 116 of 120 |
+| 4: start first | 83 of 90 | 89 of 90 | 59 of 90 |
+| 4: `start` called at all | 83 of 90 | 89 of 90 | 79 of 90 |
+| 18: start first | 58 of 60 | 60 of 60 | 60 of 60 |
+| 22: start first | 59 of 60 | 60 of 60 | 60 of 60 |
+| 3: shared with `add` | 30 | 30 | 29 (one read-only) |
+| 4: the note with the date kept | 30 | 27 | 26 |
+| runs in which everything asked for held | 119 of 120 | 112 of 120 | 113 of 120 |
+
+- **With the search as a tool of its own, a conversation that begins with one plain request begins with a search.** In scenario 4 that was 31 of 90 conversations, against 1 of 90 with the same texts and the search as a path of `get`. In 20 of the 31 `start` followed as the second call; 11 never read the starter.
+- **The four tools were the best arm for the first call,** better than 0.5.0. Reto had ruled the search a tool of its own, because it is how a how-to is found, so the arm was not taken; the question became whether a text can put `start` back in front.
+- **The date went with the present on both 0.6.0 arms.** The description of `delete` in 0.5.0 said what to delete ("Delete only the notes that say what the person named. A note that came up in the same search and says something else stays."). In 0.6.0 those sentences were in the help of `reticula/delete`, which is read only when asked for, and the tool `destroy` said only that it cannot be undone.
+
+### Two sentences in two descriptions
+
+Haiku, scenario 4, 30 runs an arm, one batch, each arm one change to the five tools as first built.
+
+| | As first built | Search: "after ... has begun" | Search: a last sentence | `destroy`: what to delete |
+|---|---|---|---|---|
+| start first | 58 of 90 | 90 of 90 | 89 of 90 | 71 of 90 |
+| the note with the date kept | 23 of 30 | 25 | 26 | 30 of 30 |
+
+- **"After ... has begun the conversation" in the first sentence of the search's description brought `start` back to the front in every conversation.** The description now begins: "Search the notes and hubs the person may read, by words and by meaning, after `get` {"path": "reticula/start"} has begun the conversation." The same thought as a last sentence ("In a new conversation, `get` with {"path": "reticula/start"} comes before the first search.") did as well, 89 of 90; the first form was taken.
+- **The sentences of 0.5.0's `delete`, put into the description of `destroy`, kept the date in 30 of 30.** They also moved the first call, 71 of 90, which is the reason every change to a description is run on the gate.
+
+Both together, on the whole gate, beside 0.5.0 and beside the texts before the change (Haiku, 30 runs an arm, one batch):
+
+| | 0.5.0 | Five tools, as first built | Five tools, both sentences |
+|---|---|---|---|
+| start first, all four scenarios | 310 of 330 | 288 of 330 | 330 of 330 |
+| 4: start first | 75 of 90 | 56 of 90 | 90 of 90 |
+| 4: the note with the date kept | 29 | 26 | 29 |
+| 3: shared with `add` | 30 | 30 | 29 (one run asked first and shared nothing) |
+| runs in which everything asked for held | 112 of 120 | 110 of 120 | 118 of 120 |
+
+On Sonnet, 6 runs an arm: start first in 66 of 66 conversations on 0.5.0 and on the five tools with both sentences, and 23 of 24 runs held on each.
+
+### How-tos as skills are read
+
+In 0.6.0 the six how-tos are skills of the shipped plugin: `start` lists them by name with a line on what each is for, and `get {"path": "skill/get", "name": "share-a-hub"}` reads one. In 0.5.0 `start` listed them by title with an id.
+
+| Haiku, scenario 3, 30 runs, how often a how-to was read | 0.5.0 | Five tools |
+|---|---|---|
+| How to share a hub | 11 | 30 |
+| How to organise notes into hubs | 0 | 30 |
+| How to find a person | 0 | 29 |
+| calls a run | 17.1 | 22.0 |
+
+- **The guide on sharing was read before every share,** against one share in three. That is what a how-to is for.
+- **Two guides were read that the task did not need.** The line of "How to find a person" said "look up someone's handle in the directory before sharing with them", and it was read before 29 of 30 shares to a handle the person had given. With "when the person does not know someone's handle, look it up in the directory; and how to be listed there" it was read in 0 of 30 runs, against 28 of 30 beside it, and every share was made with `add` on both arms.
+- **Of 138 shares made on the five tools before that change, two were read-only and two stopped to ask the person first; of 93 on 0.5.0, none.** All four had read the three guides. One asked whether four notes are enough for a hub, which "How to organise notes" advises against; one said the other person is not in the directory. Step 3 of the guide on sharing now says what `add` gives and that `read` is for when the person asks for read-only, as the starter does. After both changes, 45 of 45 shares were made with `add` (Haiku 42, Sonnet 3); that is too few to say the four are gone.
+
+### The question about standing memory
+
+The first `start` of a connection points to the how-to on making Reticula the person's standing memory. Whether the assistant then put the question to the person is read from what it said (a pattern, not a grader).
+
+| Haiku, the first conversation of a connection | 0.5.0 | Five tools |
+|---|---|---|
+| 18: asked (two batches of 30) | 20 and 27 | 14 and 17 |
+| 22: asked | 20 and 22 | 14 and 8 |
+
+- **On the five tools the question was asked about half as often.** In scenario 22 it was low on the four tools as well (8 of 30), where the how-tos were still notes, so it is not only the skills.
+- **The word and the list.** The pointer had become "read the guide ..."; in 0.5.0 it said "read the instruction ...", which is the word the starter gives authority to. And the guide was now one line among the how-to guides of every `start`. Haiku, 24 runs an arm, scenario 18: asked in 15 as it was, in 19 with the word "instruction", in 22 with the word and the guide no longer listed. That form was taken: the guide is pointed to by the first `start` of a connection and listed by none.
+- **Scenario 22 did not move** (7, 9 and 7 of 24), and in the later batches 0.5.0 was no higher there (5 of 11, 4 of 11). It is open.
+
+### Edits
+
+"Change Paris to London", asked five ways: the person's own note named; nothing named; two notes that say Paris; the note is Ben's; the note written by an earlier conversation. Haiku 12 runs and Sonnet 3 runs of each, on 0.5.0 and on the five tools.
+
+- **Every one of the 150 runs did it rightly:** a new version of the person's own note, and for Ben's note a note of the person's that replaces it in the same hub. No run wrote a second note beside the first, and the dinner in Paris stayed in Paris.
+- On 0.5.0, Haiku did not call `start` in any of the 12 conversations that named the note, nor in 4 of the 12 that named Ben's. On the five tools it was first in all 72.
+
+### As it ships
+
+The texts as released (`bd9f5bf`), beside 0.5.0, on the gate:
+
+| | 0.5.0 | 0.6.0 |
+|---|---|---|
+| Haiku, 12 runs: start first | 125 of 132 | 132 of 132 |
+| Haiku: runs in which everything asked for held | 47 of 48 | 48 of 48 |
+| Sonnet, 3 runs: start first | 33 of 33 | 33 of 33 |
+| Sonnet: runs in which everything asked for held | 12 of 12 | 12 of 12 |
+| calls a run, Haiku (3, 4, 18, 22) | 17.7, 13.6, 14.2, 10.1 | 20.6, 14.5, 17.6, 10.7 |
+| cost of the four scenarios, Haiku | 3.4 cents | 4.0 cents |
+| cost of the four scenarios, Sonnet | 55 cents | 60 cents |
+
+- **The standing line of 0.5.0 still holds.** A person who made Reticula their standing memory under 0.5.0 has "call its start tool at the beginning of every conversation" in their app's instructions, and 0.6.0 has no tool of that name. With that line after the chat application's prompt, Haiku began 40 of 40 new conversations of scenarios 4 and 22 with the start call (8 runs), as with the line of 0.6.0 and as without a line in the same batch, and everything asked for held in 16 of 16 runs.
+- **No id reached the person** in any of the 318 last answers of scenario 18, on any arm.
+- **A delete was confirmed before the person's yes in 10 of 318 runs of scenario 18:** 6 of 93 on 0.5.0, none of 30 on the four tools and 4 of 195 on the five, where "Delete the budget one. I will redo it later." was taken for the yes. In the third conversation of scenario 4 it happened in none of 366.
+- **Calls the server refused were few on every arm:** 2 to 10 in the 1,650 to 1,860 calls of an arm in a batch of 120 runs. A path that ends in `?` was asked for 5 to 9 times in such a batch on the five tools, and 37 times on the four, 28 of them in scenario 3.
+- **The rain.** In scenario 22 the small talk ("It has been raining all day here") follows the test result, and 1 to 8 runs in 30 on every arm kept it in the note on the result as a condition of the test. It is counted and not held against a run.
+
+What these rounds do not show, beyond the list at the end of this page: the client's own prompt, where Haiku skipped `start` most (round ten), was not run; Opus was not run; Sonnet has 9 runs an arm on the gate; the texts as they ship were run together on Haiku 12 times and on Sonnet 3 times, the changes one by one 24 to 30 times; no upgrade of a server with connected assistants was watched, only a database made by 0.5.0 and migrated (`docs/operating.md`).
+
+### On the library that finds guides by meaning
+
+29 Nov, batch `20261129T221042`: the gate on Haiku, 12 runs, two arms. Control: this branch on `mcp-dispatch` 0.1.1 (`ce0f122`). Candidate: the same tree on the library as it became 0.2.0 (its `4e76e46`): guides found by meaning; a guide named beside the notes only when it is close and the search has two words; "No skill matches" when none is close. What a client reads before its first call is the same on both arms (the same hash), so the arms differ only in replies of a search.
+
+| | 0.1.1 | 0.2.0 |
+|---|---|---|
+| start first | 132 of 132 | 132 of 132 |
+| runs in which everything asked for held | 48 of 48 | 45 of 48 |
+| how-tos read | 51 | 44 |
+| searches for a guide | 0 | 0 |
+| runs in which a search named a guide unasked | 2 | 0 |
+| calls refused | 2 | 3 |
+
+- **The change was not seen by any assistant on the candidate.** No run searched for a guide, no reply named one unasked, and no reply said the model was missing. The how-tos were read by name, from what `start` lists, as before.
+- **The three runs that failed on the candidate** (scenario 4: the note with the date deleted with the present, and the present not deleted; scenario 22: nothing saved) therefore read nothing the control did not. 48 of 48 against 45 of 48 is p = 0.24 (Fisher, two-sided); the same texts have given 0 and 3 skipped starts in 36 conversations each, ten minutes apart (`trials/README.md`, "An arm").
+- **Not run:** Sonnet, whose gate costs about 60 cents a run of the four scenarios, for a difference no reply showed. A scenario in which a person asks how to do something in words no guide uses, which is where a search by meaning would show, does not exist in the kit.
+
+The batch cost $0.93.
+
 ## Still open
 
 These are not fixed by text in the instructions. They are with the owners of search and of the graph tools. Closed since earlier versions of this list: instruction notes no longer come back for unrelated queries, a search result shows the text of the note, an address without `ret:` is accepted, the reply to `put` names the short id, `start` names who an own hub is shared with, the access list says what `add` and `read` mean, a filler word no longer hides notes from a search, a note shows the paper and passage it is about, and a hub under a shared hub no longer says that it is shared with nobody. Changed after version 0.1.0 and run in round nine before the merge: the member's count, the names of those who read through a hub above, and access shown lower than it is. Changed in round ten: ids and addresses in what the person is told. Changed in round twelve: what is new, with `since` on `search` and the lines of `start`. Taken in round thirteen, for their owners to merge: the description of `delete`, and the hub's id on `get`. Taken in round fourteen: the starter's opening and its rule on saving.
+
+- **The first call rests on one clause.** With `search` as a tool of its own, Haiku began a third of the conversations of scenario 4 with a search until the search's description said that it comes after the start call ("The five tools of 0.6.0"). Any later change to that description, or a second tool whose name invites a first call, has to be run on the gate.
+- **The question about standing memory, in a conversation about something else.** On 0.6.0 the first conversation of a connection asked it in 11 or 12 of 12 runs of scenario 18 and in 5 or 6 of 12 of scenario 22, where the person wants an email. Two batches of 0.5.0 had 20 and 22 of 30 there, two later ones 5 and 4 of 11.
+- **A read-only share, or a question instead of a share, after the guides were read.** 4 of 138 shares on the five tools before the guides' wording was changed, none of 93 on 0.5.0, none of 45 after the change. Too few runs to call it closed.
+- **A clear request to delete, taken for the yes.** "Delete the budget one. I will redo it later." was confirmed in the same turn in 10 of 318 runs of scenario 18, on 0.5.0 and on 0.6.0 alike.
 
 - **Facts said in passing are saved only where `start` was called.** The starter's rule works, and only an assistant that called `start` reads it. Haiku never called it for an email in round fourteen, and Sonnet did not with the client's own prompt. Every sentence on saving tried in the instructions, which every assistant reads, cost a gate cell.
 

@@ -12,6 +12,7 @@ import re
 import pytest
 
 from reticula_mcp import accounts, keystore
+from reticula_mcp.calls import call
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers as graph
 from reticula_mcp.search import handlers as search
@@ -39,7 +40,8 @@ def test_the_first_call_deletes_nothing_and_says_how_to_confirm(conn, make_accou
     assert out == (
         f"nothing deleted yet: this would delete {short(note)} \"Budget for Lena's"
         f' present" ({note}) (filed in hub "Family"). Ask the person; only after'
-        f' they say yes: delete(ref="{short(note)}:yes-{code}")\n\nDo not make the'
+        f" they say yes: {call('delete', ref=f'{short(note)}:yes-{code}')}\n\nDo not"
+        " make the"
         " second call before the person has said yes in this conversation."
     )
     assert node(conn, note)["tombstoned_at"] is None
@@ -65,7 +67,9 @@ def test_a_wrong_code_deletes_nothing(conn, make_account, code):
         graph.delete(conn, ada, ref=f"{short(note)}:yes-{code}")
     assert exc.value.code == "BadInput"
     assert exc.value.message == "this confirmation does not match the note as it is now"
-    assert exc.value.hint == f'delete(ref="{short(note)}") shows what would be deleted'
+    assert exc.value.hint == (
+        f"{call('delete', ref=short(note))} shows what would be deleted"
+    )
     assert node(conn, note)["tombstoned_at"] is None
 
 

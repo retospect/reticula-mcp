@@ -341,7 +341,9 @@ cryptography==50.0.2 \
 fastembed==0.9.1 \
     --hash=sha256:8b4b2881ea85a4d36e8f284466671437b3fed869c33cdc71d6f6c48ddff115c7 \
     --hash=sha256:95042ac7f685bda6697861066d49f8b119fbde8b75ed5162bbb7e84e2dad0e1d
-    # via reticula-mcp
+    # via
+    #   mcp-dispatch
+    #   reticula-mcp
 filelock==4.3.1 \
     --hash=sha256:4c5ee627c401f1863ac6a0de9a14a28d3bb5f8c730b45e2fd6e5dbc79cf34b9e \
     --hash=sha256:79e43df8e9fe509cd83a3899a7c186c8077cbbe4d200a1ed3705c2f3bb6bc487
@@ -420,6 +422,12 @@ loguru==0.7.3 \
 mcp==1.30.0 \
     --hash=sha256:445414625fce5c295faa505bb11bacece661ab6f4028d57c935db57820b7a3e4 \
     --hash=sha256:666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0
+    # via
+    #   mcp-dispatch
+    #   reticula-mcp
+mcp-dispatch==0.2.0 \
+    --hash=sha256:7b162f2c0490b1ec6e73bbf09aa14dff65df6b63674d8ead789e50882bf8edc0 \
+    --hash=sha256:9a252ef82110124473dc1af9d9c50a2cfbf61430d4c652ecc4ece26748081c89
     # via reticula-mcp
 mmh3==5.3.1 \
     --hash=sha256:010dcd7406c2f77b978beaadfeb7a01d4f7868ce862f6273b1c37bd902267394 \
@@ -826,6 +834,7 @@ pydantic==2.14.4 \
     --hash=sha256:7c19f1d46f8accf55a4617a6116e1ade64840870f397b846a2c53fb9019414ba
     # via
     #   mcp
+    #   mcp-dispatch
     #   pydantic-settings
 pydantic-core==2.50.5 \
     --hash=sha256:004c784d4642bd1112a9fa9a022543aa17793fd32004f7e903ee97df2086bad4 \

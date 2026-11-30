@@ -133,7 +133,9 @@ def test_the_write_path_takes_the_account_lock(
     monkeypatch.setattr(accounts, "lock_for_write", spy)
 
     async def work(session: Any, init: Any) -> str:
-        r = await session.call_tool("put", {"text": "a note", "title": "T"})
+        r = await session.call_tool(
+            "create", {"path": "reticula/put", "text": "a note", "title": "T"}
+        )
         return r.content[0].text
 
     with start_live(fresh_db_url) as live:

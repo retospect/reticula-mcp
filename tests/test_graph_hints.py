@@ -6,6 +6,7 @@ import pytest
 
 from reticula_mcp import format as fmt
 from reticula_mcp import records
+from reticula_mcp.calls import call
 from reticula_mcp.db.migrate import migrations_dir
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers
@@ -37,7 +38,7 @@ def test_sharing_a_private_hub_says_how_to_go_on(conn, make_account):
     handlers.edit(conn, alice, ref=hub, private=True)
     e = err(share, conn, alice, hub, bob)
     assert e.code == "BadInput" and e.hint
-    assert f"edit(ref={hub[-8:]}, private=false)" in e.hint
+    assert call("edit", ref=hub[-8:], private=False) in e.hint
     handlers.edit(conn, alice, ref=hub, private=False)
     share(conn, alice, hub, bob)  # and then it works
 
@@ -57,7 +58,7 @@ def test_share_reports_the_callers_own_private_notes_in_the_hub(conn, make_accou
     dan = make_account()
     out = share(conn, alice, hub, dan, "read")
     assert "note: 2 of your notes in this hub are private" in out
-    assert "edit(ref=" in out and "private=false" in out
+    assert '"path": "reticula/edit"' in out and '"private": false' in out
     out_b = share(conn, bob, hub, make_account(), "read")
     assert "note: 3 of your notes" in out_b
     # making one public lowers the count; revoking says nothing about notes
@@ -71,7 +72,7 @@ def test_personal_hub_share_names_the_call_that_lets_members_add(conn, make_acco
     hub = mk_hub(conn, alice, "Diary", preset="personal")
     out = share(conn, alice, hub, bob, "add")
     assert "only the owner adds in a personal hub" in out
-    assert f'edit(ref={hub[-8:]}, preset="group")' in out
+    assert call("edit", ref=hub[-8:], preset="group") in out
     assert "read" in out
     plain = share(conn, alice, hub, make_account(), "read")
     assert "only the owner adds" not in plain
@@ -87,14 +88,14 @@ def test_correction_of_a_hub_note_without_a_hub_points_at_the_link_call(
     original = mk_note(conn, alice, "wrong fact", hub=hub)
     out = handlers.put(conn, bob, text="right fact", supersedes=[original])
     new = addr(out.splitlines()[0])
-    assert f"link(ref='{new[-8:]}', to='{hub[-8:]}')" in out
+    assert call("link", ref=new[-8:], to=hub[-8:]) in out
     assert not can_read(conn, alice, new)  # not filed automatically
     # a reader who cannot add gets no such suggestion
     out_c = handlers.put(conn, carol, text="also right", supersedes=[original])
     assert "only you can read this" not in out_c and hub[-8:] not in out_c
     # filing it in the hub in the same call needs no hint
     out2 = handlers.put(conn, bob, text="again", supersedes=[original], hub=hub)
-    assert "link(ref=" not in out2
+    assert '"path": "reticula/link"' not in out2
     # following the hint makes it readable for the author
     handlers.link(conn, bob, ref=new, to=hub)
     assert can_read(conn, alice, new)
@@ -102,7 +103,7 @@ def test_correction_of_a_hub_note_without_a_hub_points_at_the_link_call(
     out3 = handlers.put(
         conn, bob, text="private fix", supersedes=[original], private=True
     )
-    assert "link(ref=" not in out3
+    assert '"path": "reticula/link"' not in out3
 
 
 @pytest.mark.parametrize(

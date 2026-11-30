@@ -8,6 +8,7 @@ import re
 import pytest
 
 from reticula_mcp import accounts, connection, settings
+from reticula_mcp.calls import call
 from reticula_mcp.content import handlers as content
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers
@@ -15,9 +16,10 @@ from reticula_mcp.search import handlers as search
 from tests.graph_support import mk_hub, share_to
 
 NEXT = (
-    'next: share(hub=<hub>, person="@handle", mode="add" or "read")'
-    " shares a hub with one of them"
+    f"next: {call('share', hub='<hub>', person='@handle', mode='add')}"
+    ' shares a hub with one of them; "mode": "read" for read-only'
 )
+PEOPLE = call("search", q="", t="person")
 LINE = re.compile(
     r"^- @(\S+)( \(you\))? · verified: (yes|no) · joined \d{4}-\d\d-\d\d$"
 )
@@ -254,7 +256,7 @@ def test_person_with_hub_since_or_include_superseded_is_bad_input(conn, make_acc
         e = err(find, conn, viewer, "x", **extra)
         assert e.code == "BadInput"
         assert e.message == (
-            "kind='person' lists accounts; it takes no hub, since or include_superseded"
+            '"t": "person" lists accounts; it takes no hub, since or include_superseded'
         )
 
 
@@ -305,7 +307,7 @@ def test_profile_lists_the_setting_with_its_wording(conn, make_account):
     with connection.during({"connection": "grant:people"}):
         out = content.profile(conn, z)
     assert (
-        '- listed: yes (this account): search(kind="person") shows this'
+        f"- listed: yes (this account): a search for people ({PEOPLE}) shows this"
         " account's handle to other people on this instance"
     ) in out.splitlines()
 
@@ -327,7 +329,7 @@ def test_share_to_an_unknown_handle_hints_at_the_search(conn, make_account):
     assert e.code == "NotFound"
     assert e.message == "no such person '@nobody-here'"
     assert e.hint == (
-        'search(query="nobody-here", kind="person") lists people whose handle'
+        f"{call('search', q='nobody-here', t='person')} lists people whose handle"
         " contains it"
     )
 
@@ -337,7 +339,7 @@ def test_share_to_a_disabled_handle_gets_the_same_hint(conn, make_account):
     conn.execute("UPDATE account SET status = 'disabled' WHERE id = %s", (gone.id,))
     hub = mk_hub(conn, owner, "Team")
     e = err(handlers.share, conn, owner, hub=hub, person="@dg-gone")
-    assert e.code == "NotFound" and 'kind="person"' in (e.hint or "")
+    assert e.code == "NotFound" and '"t": "person"' in (e.hint or "")
 
 
 def test_share_to_an_unknown_person_id_keeps_its_plain_answer(conn, make_account):
@@ -371,7 +373,7 @@ def test_a_viewer_who_may_not_grant_is_refused_before_the_lookup(conn, make_acco
                 unknown.message,
                 unknown.hint,
             )
-            assert unknown.hint is None or "kind=" not in unknown.hint
+            assert unknown.hint is None or '"t"' not in unknown.hint
     # a reader who may not grant gets Forbidden, not the lookup hint
     assert (
         err(handlers.share, conn, reader, hub=hub, person="@pc-ghost", mode="read").code
