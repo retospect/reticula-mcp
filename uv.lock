@@ -1689,7 +1689,7 @@ wheels = [
 
 [[package]]
 name = "reticula-mcp"
-version = "0.6.0.dev0"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },

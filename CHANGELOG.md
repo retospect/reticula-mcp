@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-11-30)
 
 - The nine tools are replaced by five. Four take a path, one per kind of risk: `get` reads, `create` writes, `destroy` deletes, `share` gives access. The fifth, `search`, takes none. A connected assistant has to read the tool list again, and a permission given for one of the old tools is gone. Each tool takes one JSON object: `path` names `<package>/<action>` and every other key is an argument of that action, for example `create {"path": "reticula/put", "text": "..."}`. The actions are `reticula/start`, `reticula/profile`, `reticula/get`, `reticula/access` (who has access to a hub), `reticula/put`, `reticula/edit`, `reticula/link`, `reticula/rename` (the handle), `reticula/delete` and `reticula/share`. There is one search, the tool `search`: `search {"q": "..."}`. `t` names one kind, and several kinds are several calls. Three arguments are written short and only short: `t` for the kind, `q` for what to look for, `hops` for the link steps.
 - A path that ends in `?` returns help made from the action's signature and docstring and runs nothing, through any tool: `?` lists the installed packages, `reticula/?` the actions, `reticula/put?` the arguments of one, `reticula/put/t?` one argument. An unknown, missing or wrongly typed argument is refused with the signature; a path sent through the wrong tool is refused and names the right one.
