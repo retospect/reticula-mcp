@@ -8,7 +8,7 @@ plugin (``plugins/reticula``) wraps the lane packages' plain sync handlers
 ``handler(conn, viewer, **params) -> str`` in ``graph.handlers``,
 ``search.handlers`` and ``content.handlers``, looked up at call time. The
 tools, the paths and their arguments are the public contract (tests pin
-them, ``tests/contract/``).
+them).
 
 Per call: resolve the viewer from the bearer token, open ONE database
 transaction, run the handler in a worker thread, commit on success, roll back
@@ -308,7 +308,7 @@ def create_mcp(settings: Settings, db: Database) -> tuple[FastMCP, AuthWiring]:
     # The tools: get, create, destroy and share, one per risk level, and the
     # search, over one dispatcher (mcp-dispatch). What they can be asked is what
     # the installed plugins publish; the shipped one is plugins/reticula. A
-    # plugin that cannot be loaded stops the start here.
+    # plugin is loaded when it is first used (host.dispatch).
     host.register(mcp, run)
     return mcp, wiring
 

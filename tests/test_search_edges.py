@@ -981,7 +981,7 @@ def test_search_keeps_a_note_with_a_5000_character_title_on_one_line(
     assert len(rows) == 1 and len(rows[0]) < 250
     assert out.splitlines()[2:] == [
         '  text: "short text"',
-        handlers.NEXT_GET,
+        handlers.next_get(),
     ]
     # get shows it cut too: the head line stays one short line
     assert len(get(conn, alice, note["address"]).splitlines()[0]) < 250

@@ -306,7 +306,6 @@ def shell(db: str, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setenv(host.AS, "ada@example.com")
     assert dispatch_cli.settings() == {
         "host": "reticula_mcp.host:dispatch",
-        "contract": "tests/contract/actions.json",
         "call": "reticula_mcp.host:shell",
     }
     return db

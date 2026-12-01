@@ -8,9 +8,8 @@ sends it.
 it, so there is one form, the form of the skills and of the help. A value in
 angle brackets is a blank for the assistant to fill.
 
-``TOOLS`` repeats what the plugin's tags say (``plugins/reticula``); a test
-compares the two. It stands here so that a lane's handler can name a call
-without loading the dispatcher.
+The tool of an action is read off its tag (``plugins/reticula``) when a
+call is named: nothing repeats it here.
 """
 
 from __future__ import annotations
@@ -20,20 +19,22 @@ from typing import Any
 
 SEARCH = "search"
 
-#: action -> the tool it goes through
-TOOLS = {
-    "start": "get",
-    "profile": "get",
-    "get": "get",
-    "access": "get",
-    SEARCH: "search",
-    "put": "create",
-    "edit": "create",
-    "link": "create",
-    "rename": "create",
-    "delete": "destroy",
-    "share": "share",
-}
+
+def tool(action: str) -> str:
+    """The tool an action of the shipped plugin goes through, as its tag
+    says. The plugin is imported here, when it is asked for: it imports the
+    lanes' handlers, which import this module. So a call that is not the
+    search is named inside a function, never where a module is loaded."""
+    if action == SEARCH:
+        return SEARCH  # the dispatcher's own tool, and no path of the plugin
+    from mcp_dispatch.tags import TAG_ATTR
+
+    from reticula_mcp.plugins.reticula import Reticula
+
+    tagged = getattr(getattr(Reticula, action, None), TAG_ATTR, None)
+    if tagged is None:
+        raise KeyError(f"reticula has no action {action!r}")
+    return str(tagged.tool)
 
 
 def call(action: str, /, **args: Any) -> str:
@@ -41,7 +42,7 @@ def call(action: str, /, **args: Any) -> str:
     is a tool of its own and takes no path: ``search {<arguments>}``."""
     if action != SEARCH:
         args = {"path": f"reticula/{action}", **args}
-    return f"{TOOLS[action]} " + json.dumps(args, ensure_ascii=False)
+    return f"{tool(action)} " + json.dumps(args, ensure_ascii=False)
 
 
 def guide(name: str = "<name>") -> str:

@@ -80,7 +80,10 @@ def line_of(skill: Skill) -> str:
 
 def test_the_shipped_plugin_ships_six_skills() -> None:
     assert [f.stem for f in FILES] == NAMES == list(REGISTRY.skills)
-    assert (SKILLS_DIR / "index.json").is_file()
+    # nothing is generated from the guides: the folder holds them and no more
+    assert sorted(f.name for f in SKILLS_DIR.iterdir() if f.is_file()) == [
+        f.name for f in FILES
+    ]
     for skill in REGISTRY.skills.values():
         assert skill.package == "reticula" and skill.file in FILES
         # a summary is one line of every `start`, after the guide's name
@@ -102,7 +105,7 @@ def test_no_skill_file_is_80_lines_or_longer() -> None:
 
 
 def test_skill_files_use_plain_punctuation() -> None:
-    for path in [*FILES, SKILLS_DIR / "index.json"]:
+    for path in FILES:
         text = path.read_text(encoding="utf-8")
         assert "\u2014" not in text and "\u2013" not in text, path.name
         assert all(ord(ch) < 0x2000 for ch in text), f"{path.name}: non-text symbol"

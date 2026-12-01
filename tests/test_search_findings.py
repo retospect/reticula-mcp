@@ -1001,7 +1001,7 @@ def test_a_note_with_some_of_the_words_is_shown_and_says_which(conn, offsite):
     assert hits(out) == []
     # one's own note keeps its text, and the way on is the same
     assert text_under(out, venue) is not None
-    assert out.splitlines()[-1] == handlers.NEXT_GET
+    assert out.splitlines()[-1] == handlers.next_get()
     # nothing with any of the words: nothing, as before
     assert "no results" in handlers.search(conn, ada, query="ramipril dosage")
 
@@ -1064,7 +1064,7 @@ def test_the_rows_say_when_another_note_has_some_of_the_words(
     assert lines[-3:] == [
         "1 more has some of the words; a search for one of the words alone lists it",
         handlers.KEYWORDS_ONLY[find.SEMANTIC_OFF],
-        handlers.NEXT_GET,
+        handlers.next_get(),
     ]
     # and that search has all four
     assert set(hits(handlers.search(conn, ada, query="offsite"))) == {

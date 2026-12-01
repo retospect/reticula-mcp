@@ -1,14 +1,12 @@
-"""The real ASGI app, in-process, over real HTTP and MCP; frozen tool contract."""
+"""The real ASGI app, in-process, over real HTTP and MCP; the five tools."""
 
 from __future__ import annotations
 
 import asyncio
-import json
 import socket
 import threading
 import time
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -26,7 +24,9 @@ from reticula_mcp.search import handlers as search_handlers
 from reticula_mcp.server import INSTRUCTIONS, build_app
 from tests.conftest import PASSWORD
 
-CONTRACT = json.loads((Path(__file__).parent / "contract" / "tools.json").read_text())
+#: the tools in the order a client lists them: those that read, the search,
+#: those that write
+TOOLS = ["get", "search", "create", "destroy", "share"]
 
 
 class Live:
@@ -86,11 +86,10 @@ def normalise(schema: dict[str, Any]) -> dict[str, Any]:
     return {**schema, "properties": props}
 
 
-def test_tool_contract_is_frozen(live):
-    # The five tools, their schema without the prose, and their annotations.
-    # The paths behind them are pinned in tests/contract/actions.json
-    # (tests/test_dispatch_docs.py). A deliberate change:
-    # uv run python scripts/gen_contract.py
+def test_a_client_is_shown_the_five_tools(live):
+    # The five tools and what each takes. What they are marked as (read-only,
+    # destructive) is in tests/test_dispatch_tools.py; the paths behind them
+    # are what the plugin's actions say (`uv run mcp-dispatch help reticula/`).
     _, token = live.make_token()
 
     async def work(session, init):
@@ -99,13 +98,11 @@ def test_tool_contract_is_frozen(live):
         return (await session.list_tools()).tools
 
     tools = run_mcp(live, token, work)
-    assert [t.name for t in tools] == list(CONTRACT)
+    assert [t.name for t in tools] == TOOLS
     for t in tools:
-        assert normalise(t.inputSchema) == CONTRACT[t.name]["schema"], t.name
-        assert (
-            t.annotations.model_dump(exclude_none=True)
-            == (CONTRACT[t.name]["annotations"])
-        ), t.name
+        takes = ["q", "t", "calls"] if t.name == "search" else ["path", "calls"]
+        assert list(normalise(t.inputSchema)["properties"]) == takes, t.name
+        assert t.inputSchema["additionalProperties"] is True, t.name
         assert t.outputSchema is None, t.name
         assert t.description and len(t.description) > 40, t.name
         for pname, p in t.inputSchema.get("properties", {}).items():

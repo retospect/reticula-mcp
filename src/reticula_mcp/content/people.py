@@ -19,10 +19,13 @@ from reticula_mcp.search.render import quote
 #: Accounts that can be listed: never ``system``, never ``disabled``.
 LISTABLE = ("active", "provisional")
 
-NEXT = (
-    f"next: {call('share', hub='<hub>', person='@handle', mode='add')}"
-    ' shares a hub with one of them; "mode": "read" for read-only'
-)
+
+def next_share() -> str:
+    """The last line of a list of people: the call that shares with one."""
+    return (
+        f"next: {call('share', hub='<hub>', person='@handle', mode='add')}"
+        ' shares a hub with one of them; "mode": "read" for read-only'
+    )
 
 
 def _like_pattern(part: str) -> str:
@@ -75,5 +78,5 @@ def list_people(conn: Conn, viewer: Account, query: str, limit: int) -> str:
         out.append(
             f"{count - len(rows)} more; a longer part of the handle narrows the list"
         )
-    out.append(NEXT)
+    out.append(next_share())
     return "\n".join(out)

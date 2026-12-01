@@ -69,10 +69,12 @@ def _checked_kind(conn: Conn, viewer: Account, kind: str | None) -> str | None:
     return kind
 
 
-NEXT_GET = (
-    f"next: {call('get', ref='<id>')} reads one in full (the id is at the line"
-    f" start); {call('get', ref='<id> <id> <id>')} reads several at once"
-)
+def next_get() -> str:
+    """The last line of a list of notes: the call that reads one, or several."""
+    return (
+        f"next: {call('get', ref='<id>')} reads one in full (the id is at the line"
+        f" start); {call('get', ref='<id> <id> <id>')} reads several at once"
+    )
 
 
 def _result_lines(
@@ -216,7 +218,7 @@ def _listing(
         if hub is None:
             ways.append(f"list one hub with {call('search', q='', hub='<hub>')}")
         lines.append(f"... {total - len(ids)} more: " + ", or ".join(ways))
-    lines.append(NEXT_GET)
+    lines.append(next_get())
     return "\n".join(lines)
 
 
@@ -360,7 +362,7 @@ def search(
         lines.extend(_weak_lines(conn, viewer, found.weak))
     if keywords_only:
         lines.append(keywords_only)
-    lines.append(NEXT_GET)
+    lines.append(next_get())
     return "\n".join(lines)
 
 

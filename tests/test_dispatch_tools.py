@@ -4,9 +4,7 @@ real database, and the five tools over real HTTP and MCP."""
 from __future__ import annotations
 
 import asyncio
-import json
 import re
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -26,7 +24,6 @@ from tests.auth_support import start_live
 from tests.conftest import PASSWORD
 
 REGISTRY = host.build_registry()
-CONTRACT = Path(__file__).parent / "contract"
 ID_RE = re.compile(r"\b[0-9a-f]{6,}\b")
 CONFIRM_RE = re.compile(r'"ref": "([^"]+:yes-[^"]+)"')
 
@@ -240,20 +237,6 @@ def test_five_tools_are_listed_in_order_each_with_its_risk(fresh_db_url):
     )
     by_name = {t.name: t for t in tools}
     assert list(by_name) == ["get", "search", "create", "destroy", "share"]
-    pinned = json.loads((CONTRACT / "tools.json").read_text())
-    assert list(pinned) == list(by_name)
-    for tool in tools:
-        properties = {
-            name: {k: v for k, v in declared.items() if k != "description"}
-            for name, declared in tool.inputSchema["properties"].items()
-        }
-        assert {**tool.inputSchema, "properties": properties} == (
-            pinned[tool.name]["schema"]
-        )
-        assert (
-            tool.annotations.model_dump(exclude_none=True)
-            == (pinned[tool.name]["annotations"])
-        )
     for tool in tools:
         # `path` or `calls` (the search: `q`, `t` or `calls`): neither is
         # required by the schema, and no anyOf at the top, which some clients

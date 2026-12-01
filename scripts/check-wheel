@@ -63,11 +63,6 @@ def main() -> None:
         info = f"{PACKAGE}-{version}.dist-info"
         metadata = archive.read(f"{info}/METADATA").decode("utf-8")
         entry_points = archive.read(f"{info}/entry_points.txt").decode("utf-8")
-        index = (
-            archive.read(f"{SKILLS}index.json").decode("utf-8")
-            if f"{SKILLS}index.json" in names
-            else None
-        )
 
     source = ROOT / "src"
     tree = {
@@ -99,16 +94,7 @@ def main() -> None:
     )
     if not guides:
         fail("texts", f"no how-to guide ({SKILLS}*.md) is in the wheel")
-    if index is None:
-        fail("texts", f"{SKILLS}index.json is not in the wheel")
-    listed = sorted(json.loads(index)["skills"])
-    if listed != guides:
-        fail(
-            "texts",
-            f"{SKILLS}index.json lists {', '.join(listed) or 'nothing'}, the wheel"
-            f" holds {', '.join(guides)}; run `uv run mcp-dispatch update`",
-        )
-    ok("texts", f"the starter, {len(guides)} how-to guides and their index")
+    ok("texts", f"the starter and {len(guides)} how-to guides")
 
     if f"Version: {version}" not in metadata.splitlines():
         fail("metadata", f"the wheel does not say Version: {version}")

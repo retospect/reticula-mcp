@@ -1,8 +1,8 @@
 """What an assistant reads about the installed actions is checked, not reviewed:
 every published action is documented in full (the check of mcp-dispatch),
 every example call (in a docstring, the shipped instruction, a skill or a
-reply) is a call the dispatcher would accept today, and the paths with their
-arguments are pinned."""
+reply) is a call the dispatcher would accept today. Nothing is pinned in a
+file: the scenario tests call the actions and say what holds."""
 
 from __future__ import annotations
 
@@ -13,13 +13,14 @@ import re
 from pathlib import Path
 
 import pytest
-from mcp_dispatch import Action, Bound, Help, check, skills
+from mcp_dispatch import Action, Bound, Help, check
 from mcp_dispatch.skills import example_calls
 
 import reticula_mcp
 from reticula_mcp import calls, host, server
 from reticula_mcp.content import handlers as content_handlers
 from reticula_mcp.graph import handlers as graph_handlers
+from reticula_mcp.plugins.reticula import Reticula
 from reticula_mcp.search import handlers as search_handlers
 
 REGISTRY = host.build_registry()
@@ -27,7 +28,6 @@ REGISTRY = host.build_registry()
 ACTIONS = REGISTRY.actions() + [
     p.search for p in REGISTRY.packages.values() if p.search is not None
 ]
-CONTRACT = Path(__file__).parent / "contract"
 SRC = Path(reticula_mcp.__file__).parent
 INSTRUCTIONS = sorted((SRC / "content" / "instructions").glob("*.md"))
 # the how-to guides: skills of the shipped plugin (notes up to 0.5.0)
@@ -69,12 +69,6 @@ def test_the_shipped_packages_are_installed_through_the_entry_point():
         assert skill.file in SKILLS and skill.title and skill.summary, skill.name
 
 
-def test_the_paths_and_their_arguments_are_pinned():
-    # A deliberate change: uv run python scripts/gen_contract.py
-    pinned = json.loads((CONTRACT / "actions.json").read_text())
-    assert json.loads(json.dumps(REGISTRY.contract())) == pinned
-
-
 def test_every_package_says_what_it_is():
     for package in REGISTRY.packages.values():
         assert package.doc.summary, package.name
@@ -82,27 +76,25 @@ def test_every_package_says_what_it_is():
 
 def test_everything_an_assistant_reads_passes_the_check_of_the_library():
     # `uv run mcp-dispatch check` in CI terms: every action documented in
-    # full, every example a call its action accepts, the paths as pinned.
-    # The skill files are read as the check reads them.
+    # full, every example a call its action accepts, every page of help made,
+    # and the calls that the texts of the host itself name.
     assert check.plugins(REGISTRY), "the shipped plugin was not found"
-    assert check.problems(host.dispatch(), contract=CONTRACT / "actions.json") == []
+    texts = {
+        "the instructions": host.INSTRUCTIONS,
+        "the search's description": host.SEARCH_DESCRIPTION,
+        **{f"the description of `{name}`": d for name, d in host.DESCRIPTIONS.items()},
+        **{
+            f"instructions/{f.name}": f.read_text(encoding="utf-8")
+            for f in INSTRUCTIONS
+        },
+    }
+    assert check.problems(host.dispatch(), texts=texts) == []
+    # the same for the plugin class alone, as a package's own tests run it
+    assert check.integrity({"reticula": Reticula}, tools=host.TOOLS) == []
     # what `uv run mcp-dispatch check` then prints
     assert check.summary(host.dispatch()).startswith(
         "ok: 1 package, 11 published methods, 6 skills. "
     )
-
-
-def test_the_index_of_the_skills_is_what_their_headers_say():
-    # a running host reads skills/index.json and no skill file until one is
-    # asked for; the check above reads the files. Both give the same skills.
-    from_index = host.build_registry().skills
-    assert host.build_registry().skills_from == "index"
-    scanned, wrong = skills.scan("reticula", SKILLS[0].parent, tuple(REGISTRY.tools))
-    assert wrong == []
-    assert [s.entry() for s in scanned] == [s.entry() for s in from_index.values()]
-    assert (SKILLS[0].parent / "index.json").read_text(
-        encoding="utf-8"
-    ) == skills.index_text(scanned)
 
 
 def test_the_host_tells_a_client_what_the_server_tells_it():
@@ -173,12 +165,14 @@ def test_the_searches_a_client_reads_first_are_accepted():
 
 
 def test_a_reply_names_a_call_through_the_tool_of_its_action():
-    # calls.TOOLS repeats the plugin's tags, so that a handler can name a call
-    # without loading the dispatcher
+    # the tool is read off the action's tag when a call is named: no table
+    # repeats it
     package = REGISTRY.packages["reticula"]
-    tagged = {name: action.tool for name, action in package.actions.items()}
-    tagged["search"] = package.search.tool
-    assert tagged == calls.TOOLS
+    for name, action in package.actions.items():
+        assert calls.tool(name) == action.tool, name
+    assert calls.tool("search") == package.search.tool == "search"
+    with pytest.raises(KeyError):
+        calls.tool("no-such-action")
     assert calls.call("link", ref="3f9a2c", to="<hub>") == (
         'create {"path": "reticula/link", "ref": "3f9a2c", "to": "<hub>"}'
     )

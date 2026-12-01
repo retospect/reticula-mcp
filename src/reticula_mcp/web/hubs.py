@@ -123,7 +123,9 @@ def _items(
     return "".join(out)
 
 
-_PUBLISH = call("share", hub="<hub>", person="public", mode="read")
+def _publish() -> str:
+    """The call that puts a hub on the public page, as an assistant sends it."""
+    return call("share", hub="<hub>", person="public", mode="read")
 
 
 def body(conn: Conn, *, max_rows: int = MAX_ROWS) -> str:
@@ -134,7 +136,7 @@ def body(conn: Conn, *, max_rows: int = MAX_ROWS) -> str:
         " notes in them. Only titles and ids are shown. The text of a note is"
         " read only by the people its owner shared the hub with.</p>\n"
         '<p class="small">An owner makes a hub public by asking their assistant,'
-        f" which calls <code>{e(_PUBLISH)}</code>, and takes it off with"
+        f" which calls <code>{e(_publish())}</code>, and takes it off with"
         " <code>&quot;mode&quot;: &quot;none&quot;</code>.</p>\n"
     )
     if not roots:

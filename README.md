@@ -251,21 +251,9 @@ A call is one JSON object. `path` names what to do, `<package>/<action>`, and ev
 
 A path that ends in `?` returns help made from the action's signature and runs nothing: `?` lists what is installed, `reticula/?` the actions below, `reticula/put?` the arguments of one.
 
-| Path | Tool | What it does |
-|---|---|---|
-| `reticula/start` | `get` | The first call in a conversation. Returns your handle and person ID, the starting instruction, your hubs and the shares that wait for you. |
-| `reticula/profile` | `get` | Shows your account and its settings. |
-| `search` | `search` | One ranked search over notes, hubs, instructions and paper stubs that you may read. Each result shows the start of its text. A DOI or arXiv id as `q` finds the paper and the notes about it. With an empty `q` it lists: all hubs with `"t": "hub"`, the contents of one hub with `hub`, the people who are listed with `"t": "person"`, or what is new with `since`. |
-| `reticula/get` | `get` | Reads a note or a hub with its surroundings. A note shows the paper and passage it is about. A hub shows its newest members first. A paper lists the notes about it. `history` adds earlier versions; `hops` widens the surroundings. |
-| `reticula/access` | `get` | Lists who has access to a hub. |
-| `reticula/put` | `create` | Writes a note, a hub, a paper stub, an instruction or a debug note (`t`) and returns its address. |
-| `reticula/edit` | `create` | Makes a new version of one of your own notes. The address stays. |
-| `reticula/link` | `create` | Files a note under a hub, withdraws it again, or adds another relation. |
-| `reticula/rename` | `create` | Changes your handle. The person ID never changes. |
-| `reticula/delete` | `destroy` | Deletes one of your own notes, in two calls: the first names what would be deleted and the call that confirms it. The address stays; reading it says the note was withdrawn and returns no content. |
-| `reticula/share` | `share` | Gives an account access to a hub, changes it or revokes it. Between two people who have no hub between them yet, a share waits until the other person accepts it; the start call lists the shares that wait for you, with the calls that accept, refuse, or refuse and block. |
+The actions and their arguments are not listed here, so that this page cannot go out of date. They are defined in `src/reticula_mcp/plugins/reticula/__init__.py`, each with the text an assistant reads about it, and a server prints them: `uv run mcp-dispatch help reticula/` lists the actions and `uv run mcp-dispatch help reticula/put` shows the arguments of one.
 
-The actions come from plugins: Python packages listed under the entry point group `reticula.plugins`, whose tagged methods the server finds when it starts. The ones above are the plugin this package ships.
+The actions come from plugins: Python packages listed under the entry point group `reticula.plugins`, whose tagged methods the server reads when a plugin is first used. The shipped plugin is the one named above.
 
 A plugin also ships how-to guides for tasks that take several calls: sharing a hub, organising notes, links and tags, finding a person, reporting a problem, making Reticula the standing memory. The start call lists them. `search {"q": "share a hub", "t": "skill"}` finds one and `get {"path": "skill/get", "name": "share-a-hub"}` reads it. Up to 0.5.0 these were notes in the instructions hub; `migrate` deletes those notes.
 

@@ -153,8 +153,10 @@ def skill_search() -> Literal["meaning", "words"]:
 
 def dispatch() -> Dispatch:
     """Reticula's tools, every plugin installed under ``reticula.plugins``
-    and what a client is told when it connects. A plugin that cannot be
-    loaded stops the start."""
+    and what a client is told when it connects. A plugin is loaded when it is
+    first used; one that cannot be loaded then answers ``Unavailable`` and is
+    logged, and ``uv run mcp-dispatch check``, run when a server is deployed,
+    returns 1 for it."""
     found = Dispatch(
         TOOLS, search=SEARCH_DESCRIPTION, group=GROUP, skill_search=skill_search()
     )

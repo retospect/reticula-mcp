@@ -3,7 +3,6 @@ exist in the code."""
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -12,7 +11,6 @@ from reticula_mcp.cli import build_parser
 
 ROOT = Path(__file__).parents[2]
 DOCS = [ROOT / "README.md", ROOT / "docs" / "operating.md"]
-CONTRACT = json.loads((ROOT / "tests" / "contract" / "tools.json").read_text())
 # Commands owned by lanes that may not be merged yet (AGENTS.md, seam 9).
 OTHER_LANES = {"connections", "reindex", "rebuild"}
 # Used by scripts/test, not by the server.
@@ -62,21 +60,21 @@ def test_documented_commands_exist():
     assert {"serve", "migrate", "token", "account", "debug-notes"} <= commands
 
 
-def test_readme_lists_every_tool_and_every_path_and_no_other():
+def test_readme_names_the_five_tools_and_where_the_actions_are_defined():
+    from mcp_dispatch import mcp_tools
+
+    from reticula_mcp import host
+
     readme = _text(DOCS[0])
     section = readme.split("## The tools", 1)[1].split("\n## ", 1)[0]
-    rows = re.findall(r"^\| `([\w/]+)` \|(?: `(\w+)` \|)?", section, flags=re.MULTILINE)
-    # a row of the first table names a tool; one of the second a path and its tool
-    assert [name for name, tool in rows if not tool] == list(CONTRACT)
-    actions = json.loads((ROOT / "tests" / "contract" / "actions.json").read_text())
-    paths = {
-        path: declared["tool"]
-        for path, declared in actions.items()
-        if path != "search" and not path.startswith("skill/")
-    }
-    # the search is a tool of its own: its row names it in both columns
-    paths["search"] = "search"
-    assert {name: tool for name, tool in rows if tool} == paths
+    rows = re.findall(r"^\| `(\w+)` \|", section, flags=re.MULTILINE)
+    assert rows == [tool.name for tool in mcp_tools.listed(host.build_registry())]
+    # the actions are not listed, so that the page cannot go out of date: it
+    # names the file that defines them and the command that prints them
+    assert "| `reticula/" not in section
+    (defined,) = re.findall(r"`(src/reticula_mcp/[\w/]+\.py)`", section)
+    assert (ROOT / defined).is_file()
+    assert "uv run mcp-dispatch help reticula/" in section
 
 
 def test_docs_use_plain_punctuation():

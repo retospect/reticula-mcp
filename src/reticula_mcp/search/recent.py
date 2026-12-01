@@ -1069,7 +1069,7 @@ def answer(
             lines.append(cut)
         if keywords_only:
             lines.append(keywords_only)
-        lines.append(handlers.NEXT_GET)
+        lines.append(handlers.next_get())
         return "\n".join(lines)
 
     shown, total = events(
@@ -1139,5 +1139,5 @@ def answer(
             one = call("search", q="", since=given, hub="<hub>")
             ways.append(f"list one hub with {one}")
         lines.append(f"... {total - len(page)} more: " + ", or ".join(ways))
-    lines.append(handlers.NEXT_GET)
+    lines.append(handlers.next_get())
     return "\n".join(lines)
