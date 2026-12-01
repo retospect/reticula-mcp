@@ -85,10 +85,7 @@ def test_the_kept_list_ends_with_the_call(conn, make_account, monkeypatch):
     sql = spy_on_sql(monkeypatch)
     with permissions.read_call():
         assert hub_id not in permissions.readable_hub_ids(conn, ben)
-        assert (
-            search_handlers.search(conn, ben, query="glaze", hub=None).count("1222")
-            == 0
-        )
+        assert search_handlers.search(conn, ben, q="glaze", hub=None).count("1222") == 0
     assert asks(sql) == 1  # asked anew, and once
 
 

@@ -125,7 +125,7 @@ def test_counts_by_hub_with_the_exact_text_and_place(
         f"How-to guides of this server (read one with {guide()}):",
     ], lines[at + 1 : at + 3]
     # the numbers are those of the listing it points to
-    listing = search(conn, ana, query="", since="7d", limit=50)
+    listing = search(conn, ana, q="", since="7d", limit=50)
     assert shown_and_total(listing) == (6, 6)
     assert by_others(listing) == 4
     # without the block every other line is byte for byte the same

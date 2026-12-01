@@ -82,7 +82,7 @@ def test_a_reader_of_a_personal_hub_sees_the_owner_and_themself_only(
         make_account(handle=h) for h in ("alice", "bob", "carol", "dave")
     )
     hub = address(
-        graph.put(conn, alice, kind="hub", title="Alice's journal", preset="personal")
+        graph.put(conn, alice, t="hub", title="Alice's journal", preset="personal")
     )
     # a personal hub turns an add invitation into read
     share_to(conn, alice, hub, "@bob", "add")
@@ -107,7 +107,7 @@ def test_a_member_of_a_group_hub_sees_everyone_and_a_reader_does_not(
     alice, bob, carol, dave = (
         make_account(handle=h) for h in ("alice", "bob", "carol", "dave")
     )
-    hub = address(graph.put(conn, alice, kind="hub", title="Team", preset="group"))
+    hub = address(graph.put(conn, alice, t="hub", title="Team", preset="group"))
     share_to(conn, alice, hub, "@bob", "add")
     share_to(conn, alice, hub, "@carol", "read")
     share_to(conn, bob, hub, "@dave", "add")  # members invite
@@ -124,8 +124,8 @@ def test_access_through_a_hub_above_follows_the_same_rule(conn, make_account):
     alice, bob, carol, dave = (
         make_account(handle=h) for h in ("alice", "bob", "carol", "dave")
     )
-    top = address(graph.put(conn, alice, kind="hub", title="Top"))
-    sub = address(graph.put(conn, alice, kind="hub", title="Sub", hub=top))
+    top = address(graph.put(conn, alice, t="hub", title="Top"))
+    sub = address(graph.put(conn, alice, t="hub", title="Sub", hub=top))
     share_to(conn, alice, top, "@bob", "add")
     share_to(conn, alice, top, "@carol", "read")
     share_to(conn, alice, sub, "@dave", "read")
@@ -150,7 +150,7 @@ def test_withdrawn_is_answered_only_to_those_the_author_shared_with(conn, make_a
     alice, bob, carol, erin = (
         make_account(handle=h) for h in ("alice", "bob", "carol", "erin")
     )
-    team = address(graph.put(conn, alice, kind="hub", title="Team"))
+    team = address(graph.put(conn, alice, t="hub", title="Team"))
     share_to(conn, alice, team, "@bob", "add")
     note = address(
         graph.put(
@@ -159,7 +159,7 @@ def test_withdrawn_is_answered_only_to_those_the_author_shared_with(conn, make_a
     )
     # bob, who can read the note, files it under a hub of his own: that only
     # organises, it gives his readers no access to the note
-    shelf = address(graph.put(conn, bob, kind="hub", title="Bob's shelf"))
+    shelf = address(graph.put(conn, bob, t="hub", title="Bob's shelf"))
     graph.link(conn, bob, ref=note, to=shelf)
     share_to(conn, bob, shelf, "@carol", "read")
     with pytest.raises(ReticulaError) as before:
@@ -191,7 +191,7 @@ def test_withdrawn_is_answered_only_to_those_the_author_shared_with(conn, make_a
 
 def test_a_private_note_is_withdrawn_only_for_its_author(conn, make_account):
     alice, bob = make_account(handle="alice"), make_account(handle="bob")
-    team = address(graph.put(conn, alice, kind="hub", title="Team"))
+    team = address(graph.put(conn, alice, t="hub", title="Team"))
     share_to(conn, alice, team, "@bob", "add")
     note = address(
         graph.put(conn, alice, text="private tapir memo", hub=team, private=True)
@@ -210,23 +210,23 @@ def test_a_result_names_only_a_hub_the_viewer_may_read(conn, make_account):
     """A note filed in two hubs, the first of them not shared. The one who reads
     it through the second hub is shown the second and nothing of the first."""
     alice, bob = make_account(handle="alice"), make_account(handle="bob")
-    ledger = address(graph.put(conn, alice, kind="hub", title="Ledger"))
-    kiln = address(graph.put(conn, alice, kind="hub", title="Kiln"))
+    ledger = address(graph.put(conn, alice, t="hub", title="Ledger"))
+    kiln = address(graph.put(conn, alice, t="hub", title="Kiln"))
     note = address(
         graph.put(conn, alice, text="cone 6 glaze fires at 1222 C", hub=ledger)
     )
     graph.link(conn, alice, ref=note, to=kiln, rel="part-of")
     share_to(conn, alice, kiln, "@bob", "read")
 
-    hers = handlers.search(conn, alice, query="glaze")
+    hers = handlers.search(conn, alice, q="glaze")
     assert '· in "Ledger"' in hers  # the hub it was filed in first
 
     for his in (
-        handlers.search(conn, bob, query="glaze"),
-        handlers.search(conn, bob, query="", kind="note"),
+        handlers.search(conn, bob, q="glaze"),
+        handlers.search(conn, bob, q="", t="note"),
         handlers.get(conn, bob, ref=note),
         handlers.get(conn, bob, ref=kiln),
     ):
         assert "1222" in his and "Kiln" in his
         assert "Ledger" not in his and ledger not in his
-    assert '· in "Kiln"' in handlers.search(conn, bob, query="glaze")
+    assert '· in "Kiln"' in handlers.search(conn, bob, q="glaze")

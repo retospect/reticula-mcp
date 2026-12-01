@@ -4,11 +4,11 @@ The tools are five, ``get``, ``create``, ``destroy``, ``share`` and
 ``search``, over one dispatcher (``mcp-dispatch``, hosted through ``host.py``): a
 call names a path, ``<package>/<action>``, and the action's arguments; a
 search names none. The actions are published by plugins; the shipped
-plugin (``plugins/reticula``) wraps the lane packages' plain sync handlers
+plugin (``plugins/reticula``) names the lane packages' plain sync handlers
 ``handler(conn, viewer, **params) -> str`` in ``graph.handlers``,
-``search.handlers`` and ``content.handlers``, looked up at call time. The
-tools, the paths and their arguments are the public contract (tests pin
-them).
+``search.handlers`` and ``content.handlers``, which are the actions
+themselves and are looked up at call time. The tools, the paths and their
+arguments are the public contract.
 
 Per call: resolve the viewer from the bearer token, open ONE database
 transaction, run the handler in a worker thread, commit on success, roll back

@@ -49,7 +49,7 @@ def build_world(conn, make_account) -> dict[str, Any]:
     priv = mk_note(conn, bob, "bob private", hub=top, private=True)
     paper = addr(
         handlers.put(
-            conn, alice, text="", kind="paper", title="P", ext_id="arXiv:2401.00001v3"
+            conn, alice, text="", t="paper", title="P", ext_id="arXiv:2401.00001v3"
         )
     )
     handlers.link(conn, alice, ref=paper, to=other)
@@ -246,17 +246,14 @@ def test_edit_appends_a_version_with_the_head_as_only_parent(conn, make_account)
 def test_put_input_rules(conn, make_account):
     alice = make_account()
     assert code_of(handlers.put, conn, alice, text="") == "BadInput"
-    assert code_of(handlers.put, conn, alice, text="x", kind="hub") == "BadInput"
+    assert code_of(handlers.put, conn, alice, text="x", t="hub") == "BadInput"
     assert code_of(handlers.put, conn, alice, text="x", preset="group") == "BadInput"
     assert (
-        code_of(
-            handlers.put, conn, alice, text="x", kind="hub", title="t", preset="zzz"
-        )
+        code_of(handlers.put, conn, alice, text="x", t="hub", title="t", preset="zzz")
         == "BadInput"
     )
     assert (
-        code_of(handlers.put, conn, alice, text="", kind="paper", title="t")
-        == "BadInput"
+        code_of(handlers.put, conn, alice, text="", t="paper", title="t") == "BadInput"
     )
     assert (
         code_of(handlers.put, conn, alice, text="x", supersedes=["ffffffffff"])
@@ -265,16 +262,16 @@ def test_put_input_rules(conn, make_account):
     note = mk_note(conn, alice, "n")
     assert code_of(handlers.put, conn, alice, text="x", hub=note) == "BadInput"
     # unknown kinds are accepted and stored
-    other = addr(handlers.put(conn, alice, text="x", kind="Weird-Kind"))
+    other = addr(handlers.put(conn, alice, text="x", t="Weird-Kind"))
     assert node(conn, other)["kind"] == "weird-kind"
-    inst = addr(handlers.put(conn, alice, text="do this", kind="instruction"))
+    inst = addr(handlers.put(conn, alice, text="do this", t="instruction"))
     assert node(conn, inst)["kind"] == "instruction"
 
 
 def test_origin_and_anchor_are_signed_into_the_payload(conn, make_account):
     alice = make_account()
     paper = addr(
-        handlers.put(conn, alice, text="", kind="paper", title="P", ext_id="doi:10.1/x")
+        handlers.put(conn, alice, text="", t="paper", title="P", ext_id="doi:10.1/x")
     )
     by_agent = addr(
         handlers.put(

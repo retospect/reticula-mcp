@@ -111,7 +111,7 @@ def test_unstorable_characters_are_refused_by_every_tool(conn, make_account, bad
         lambda: graph.edit(conn, ada, ref=note, text=f"a{bad}b"),
         lambda: graph.link(conn, ada, ref=note, to=f"{hub}{bad}"),
         lambda: graph.share(conn, ada, hub=hub, person=f"@ben{bad}"),
-        lambda: handlers.search(conn, ada, query="kiln", kind=f"note{bad}"),
+        lambda: handlers.search(conn, ada, q="kiln", t=f"note{bad}"),
         lambda: handlers.get(conn, ada, ref=f"{note}{bad}"),
     ]
     for call in calls:
@@ -119,7 +119,7 @@ def test_unstorable_characters_are_refused_by_every_tool(conn, make_account, bad
         assert "cannot be stored" in error.message, error.message
     assert ben is not None
     # a query is cleaned instead, as before: the rest of it is searched
-    assert "search" in handlers.search(conn, ada, query=f"kiln{bad}")
+    assert "search" in handlers.search(conn, ada, q=f"kiln{bad}")
 
 
 def test_a_page_offset_of_many_digits_is_past_the_end(conn, make_account):

@@ -66,7 +66,7 @@ def test_search_answers_from_keywords_while_the_model_loads(
     note = make_atom(conn, alice, "The aardvark burrow survey is due Friday.")
     make_atom(conn, alice, "Grocery list: bread, milk, eggs.")
 
-    out = handlers.search(conn, alice, query="aardvark")
+    out = handlers.search(conn, alice, q="aardvark")
 
     # the search returned while the load was still shut: it did not wait for it
     assert not slow.ready, "the search waited for the model"
@@ -74,13 +74,13 @@ def test_search_answers_from_keywords_while_the_model_loads(
     assert LOADING in out  # and the caller is told what kind of answer this is
     assert slow.embed_calls == 0 and vectors(conn, slow.model) == 0
     # a miss says so too: the caller should not conclude that nothing exists
-    assert LOADING in handlers.search(conn, alice, query="zeppelin")
+    assert LOADING in handlers.search(conn, alice, q="zeppelin")
     assert not slow.ready
 
     gate.set()
     assert wait_until(lambda: slow.ready, 5)  # the search started the load
     assert slow.loads == 1
-    again = handlers.search(conn, alice, query="aardvark")
+    again = handlers.search(conn, alice, q="aardvark")
     assert note["address"][-8:] in again
     assert "keyword matches only" not in again
     assert vectors(conn, slow.model) == 2  # caught up by the search itself
@@ -94,12 +94,12 @@ def test_a_model_that_failed_to_load_is_reported_and_retried(
     alice = make_account(handle="alice")
     note = make_atom(conn, alice, "Resilient marmot colony notes.", title="Marmot")
 
-    assert LOADING in handlers.search(conn, alice, query="marmot")
+    assert LOADING in handlers.search(conn, alice, q="marmot")
     assert wait_until(lambda: slow.load_error is not None, 5)
-    out = handlers.search(conn, alice, query="marmot")  # asks for another load
+    out = handlers.search(conn, alice, q="marmot")  # asks for another load
     assert note["address"][-8:] in out and UNAVAILABLE in out
     assert wait_until(lambda: slow.ready, 5)
-    assert "keyword matches only" not in handlers.search(conn, alice, query="marmot")
+    assert "keyword matches only" not in handlers.search(conn, alice, q="marmot")
 
 
 def test_search_with_no_embedder_at_all_still_answers(conn, make_account, monkeypatch):
@@ -109,7 +109,7 @@ def test_search_with_no_embedder_at_all_still_answers(conn, make_account, monkey
     monkeypatch.setattr(embedder_module, "_build", broken)
     alice = make_account(handle="alice")
     note = make_atom(conn, alice, "Unflappable wombat ledger.", title="Wombat")
-    out = handlers.search(conn, alice, query="wombat")
+    out = handlers.search(conn, alice, q="wombat")
     assert note["address"][-8:] in out and UNAVAILABLE in out
 
 
@@ -123,12 +123,12 @@ def test_a_search_with_a_costly_model_catches_up_only_a_little(
     for i in range(40):
         make_atom(conn, alice, f"heron sighting number {i}", title=f"heron {i}")
 
-    handlers.search(conn, alice, query="heron")
+    handlers.search(conn, alice, q="heron")
     first = vectors(conn, slow.model)
     assert 0 < first <= index.CATCH_UP_COSTLY  # bounded by count
 
     monkeypatch.setattr(index, "CATCH_UP_SECONDS", 0.01)
-    handlers.search(conn, alice, query="heron")
+    handlers.search(conn, alice, q="heron")
     # bounded by time: one batch, then the deadline stops it
     assert vectors(conn, slow.model) == first + index.BATCH_COSTLY
 
@@ -347,14 +347,14 @@ def test_real_model_first_search_does_not_wait_and_later_ones_use_it(
     make_atom(conn, alice, "Quarterly tax filing deadlines for small businesses.")
     make_atom(conn, alice, "Notes on the migration of monarch butterflies.")
 
-    first = handlers.search(conn, alice, query="sourdough")
+    first = handlers.search(conn, alice, q="sourdough")
     assert right["address"][-8:] in first and LOADING in first
 
     if not wait_until(lambda: embedder_module.is_ready(real), 120):
         pytest.skip(
             f"real embedding model unavailable: {embedder_module.load_error(real)}"
         )
-    out = handlers.search(conn, alice, query="making loaves of leavened wheat dough")
+    out = handlers.search(conn, alice, q="making loaves of leavened wheat dough")
     rows = [ln for ln in out.splitlines() if ln.startswith("- ")]
     assert rows and right["address"][-8:] in rows[0]
     assert "keyword matches only" not in out

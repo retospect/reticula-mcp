@@ -93,9 +93,7 @@ def search_finds(conn, viewer, note: dict[str, Any], query: str) -> None:
     found = find.hybrid_search(conn, viewer, query)
     assert found.semantic == find.SEMANTIC_ON
     assert note["id"] in semantic_ids(found)
-    assert render.short_ref(note["address"]) in handlers.search(
-        conn, viewer, query=query
-    )
+    assert render.short_ref(note["address"]) in handlers.search(conn, viewer, q=query)
 
 
 @pytest.fixture
@@ -716,7 +714,7 @@ def test_reindex_and_the_vector_index_follow_a_real_model_and_back(
     found = find.hybrid_search(conn, alice, "pottery oven for glazed ceramics")
     assert found.semantic == find.SEMANTIC_ON and n["kiln"]["id"] in semantic_ids(found)
     assert render.short_ref(n["kiln"]["address"]) in handlers.search(
-        conn, alice, query="pottery oven for glazed ceramics"
+        conn, alice, q="pottery oven for glazed ceramics"
     )
     assert {c[:2] for c in indexed_calls} == {(real.model, real.dim)}
     assert {c[2] for c in indexed_calls} == {True}

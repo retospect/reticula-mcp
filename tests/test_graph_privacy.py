@@ -195,7 +195,7 @@ def test_add_on_a_parent_does_not_show_who_reads_a_personal_hub_below(
     assert f"@{carol.handle} read" in listing
     shown = search.get(conn, carol, ref=diary)
     assert dan.handle not in shown
-    rows = search.search(conn, carol, query="", kind="hub")
+    rows = search.search(conn, carol, q="", t="hub")
     assert "read" in line_for(rows, "Bobs diary")
     assert " add " not in line_for(rows, "Bobs diary")
     with pytest.raises(ReticulaError):

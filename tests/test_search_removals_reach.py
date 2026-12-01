@@ -33,7 +33,7 @@ def test_a_deletion_before_the_share_is_not_told(conn, make_account):
     after = mk_note(conn, ada, "deleted after ben came in", hub=hub)
     delete_now(conn, ada, after)
 
-    listing = handlers.search(conn, ben, query="", since="7d")
+    listing = handlers.search(conn, ben, q="", since="7d")
     assert f"- {short(after)} note deleted by @ada" in listing
     assert short(before) not in listing
     assert f"{short(after)} withdrawn" in handlers.get(conn, ben, ref=after)
@@ -41,7 +41,7 @@ def test_a_deletion_before_the_share_is_not_told(conn, make_account):
         handlers.get(conn, ben, ref=before)
     assert exc.value.code == "NotFound"
     # its author is told of both, as before
-    mine = handlers.search(conn, ada, query="", since="7d")
+    mine = handlers.search(conn, ada, q="", since="7d")
     assert short(before) in mine and short(after) in mine
     assert "withdrawn" in handlers.get(conn, ada, ref=before)
 
@@ -55,6 +55,6 @@ def test_a_take_out_before_the_share_is_not_told(conn, make_account):
     share(conn, ada, hub, ben, "read")
     graph.link(conn, ada, ref=after, to=hub, remove=True)
 
-    lines = handlers.search(conn, ben, query="", since="7d")
+    lines = handlers.search(conn, ben, q="", since="7d")
     assert f"{short(after)} note" in lines and "taken out of" in lines
     assert short(before) not in lines

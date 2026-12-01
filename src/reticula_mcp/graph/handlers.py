@@ -1,13 +1,16 @@
-"""Tool handlers: put, edit, link, delete, share. OWNED BY the graph lane.
+"""The actions put, edit, link, delete, share and access. OWNED BY the graph lane.
 
 Thin wrappers over :mod:`reticula_mcp.graph.api`: resolve references, check the
 caller's rights for a helpful error, call the API, format a short answer.
-Signatures mirror the tool signatures in ``server.py`` and are frozen.
+Each is the action itself (see ``content/handlers.py``): its signature is
+what an assistant sends and its docstring what an assistant reads.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal, cast
+
+from mcp_dispatch import CREATE, DESTROY, GET, SHARE, action
 
 from reticula_mcp import accounts, settings
 from reticula_mcp import public as public_page
@@ -20,13 +23,18 @@ from reticula_mcp.errors import (
     NOT_FOUND,
     ReticulaError,
 )
-from reticula_mcp.graph import access, api
+from reticula_mcp.graph import access as grants
+from reticula_mcp.graph import api
 from reticula_mcp.graph.materialize import PUBLIC
 from reticula_mcp.permissions import can_read, readable_nodes_sql
 from reticula_mcp.resolve import resolve_person, resolve_ref
 from reticula_mcp.search import index, render
 
 Row = dict[str, Any]
+#: who may add and invite in a hub, as `put` and `edit` take it
+Preset = Literal["group", "moderated", "personal"]
+#: the access `share` gives
+Mode = Literal["add", "read", "none"]
 
 # Tool-level hub presets -> payload members (None removes the member).
 PRESETS: dict[str, dict[str, Any]] = {
@@ -111,7 +119,7 @@ def _is_instructions_hub(conn: Conn, hub: Row) -> bool:
 
 
 def _require_can_add(conn: Conn, viewer: Account, hub: Row) -> None:
-    if access.can_add_person(conn, viewer.person_id, hub["id"]):
+    if grants.can_add_person(conn, viewer.person_id, hub["id"]):
         return
     raise ReticulaError(
         FORBIDDEN,
@@ -134,7 +142,7 @@ def _hubs_of_superseded(conn: Conn, viewer: Account, node: Row) -> list[Row]:
         f" AND h.id IN ({readable_nodes_sql('%s')}) ORDER BY h.id",
         (addresses, viewer.id),
     ).fetchall()
-    return [r for r in rows if access.can_add_person(conn, viewer.person_id, r["id"])]
+    return [r for r in rows if grants.can_add_person(conn, viewer.person_id, r["id"])]
 
 
 def _too_long(row: Row) -> str:
@@ -161,12 +169,13 @@ def _paper_next(node: Row, ext_id: str | None) -> str:
     return f"write notes about it with {about}"
 
 
+@action(CREATE)
 def put(
     conn: Conn,
     viewer: Account,
     *,
     text: str = "",
-    kind: str = "note",
+    t: str = "note",
     hub: str | None = None,
     title: str | None = None,
     tags: list[str] | None = None,
@@ -174,10 +183,41 @@ def put(
     supersedes: list[str] | None = None,
     ext_id: str | None = None,
     anchor: str | None = None,
-    preset: str | None = None,
+    preset: Preset | None = None,
     model: str | None = None,
 ) -> str:
-    kind = (kind or "note").strip().lower()
+    """Write a new note, hub or paper stub and return its id.
+
+    A note outside a hub is readable only by its author; in a hub, by the
+    hub's members at once. To correct someone else's note, write your own
+    with `supersedes` in the same hub.
+
+    Args:
+        text: The note itself: one idea, self-contained, e.g. "Mira walks
+            the dog at 7". For a hub: what it is for.
+        t: The kind: note, hub, paper, instruction or debug, e.g. "hub".
+        hub: The hub to file it under, e.g. "9ab6128c".
+        title: A short title, e.g. "Dog walking times".
+        tags: Free-form tags, e.g. ["dog", "routine"].
+        private: Only when the person asks to hide the note from a hub's
+            members, e.g. true.
+        supersedes: Ids of the notes this one replaces, e.g. ["3f9a2c"].
+            They stay readable by id.
+        ext_id: The paper a note is about, or the stub's own identity,
+            e.g. "doi:10.1000/x" or "arxiv:2401.00001".
+        anchor: For a note about a paper: the first words of the passage,
+            e.g. "We observe a sharp".
+        preset: For a hub: who may add and invite, e.g. "moderated".
+            Unset means group: members read and add, any member invites.
+        model: The model writing this, for debug notes, e.g. "haiku".
+
+    Returns:
+        The id of what was written, and where it was filed.
+
+    Example:
+        create {"path": "reticula/put", "text": "Mira walks the dog at 7", "title": "Dog walking times"}
+    """
+    kind = (t or "note").strip().lower()
     extra: dict[str, Any] | None = None
     if kind == "hub":
         extra = _preset_payload(preset or "group")
@@ -251,6 +291,7 @@ def put(
     return f"saved {node['kind']} {_name(node)}{where}\n{nxt}{_too_long(node)}"
 
 
+@action(CREATE)
 def edit(
     conn: Conn,
     viewer: Account,
@@ -260,8 +301,29 @@ def edit(
     title: str | None = None,
     tags: list[str] | None = None,
     private: bool | None = None,
-    preset: str | None = None,
+    preset: Preset | None = None,
 ) -> str:
+    """Write a new version of one of your own notes; its id stays the same.
+
+    Earlier versions stay readable (`reticula/get` with `history`). What is
+    left out is kept as it was.
+
+    Args:
+        ref: Your note or hub, e.g. "3f9a2c". "settings" changes a setting
+            of the account, as `reticula/profile` lists them.
+        text: The new text, e.g. "Mira walks the dog at 8".
+        title: The new title, e.g. "Dog walking times".
+        tags: The new list of tags, e.g. ["dog"].
+        private: Hide it from a hub's members (true) or show it again (false).
+        preset: For a hub you administer: switch who may add and invite,
+            e.g. "personal".
+
+    Returns:
+        The id and what changed.
+
+    Example:
+        create {"path": "reticula/edit", "ref": "3f9a2c", "text": "Mira walks the dog at 8"}
+    """
     if settings.is_settings_ref(ref):  # no note: the settings (settings.py)
         return settings.change(
             conn, viewer, text, title=title, tags=tags, private=private, preset=preset
@@ -298,6 +360,7 @@ def edit(
     ) + _too_long(updated)
 
 
+@action(CREATE)
 def link(
     conn: Conn,
     viewer: Account,
@@ -307,6 +370,22 @@ def link(
     rel: str = "part-of",
     remove: bool = False,
 ) -> str:
+    """Connect two notes, or file a note under a hub.
+
+    Args:
+        ref: The note to link from, e.g. "3f9a2c".
+        to: The hub or note to link to, e.g. "9ab6128c".
+        rel: The relation: part-of files `ref` under the hub `to`;
+            supersedes or another relation is added to your own note,
+            e.g. "supersedes".
+        remove: Take the note out of the hub again, e.g. true.
+
+    Returns:
+        What is now linked, or what was taken out.
+
+    Example:
+        create {"path": "reticula/link", "ref": "3f9a2c", "to": "9ab6128c"}
+    """
     rel = (rel or "part-of").strip()
     node = resolve_ref(conn, viewer, ref)
     if rel == "part-of":
@@ -434,14 +513,32 @@ def _new_rel_line(rel: str, in_use: list[tuple[str, int]]) -> str:
 CONFIRM = ":yes-"
 
 
+@action(DESTROY)
 def delete(conn: Conn, viewer: Account, *, ref: str) -> str:
-    """In two steps, the same for every client. ``delete(ref="<id>")`` deletes
-    nothing and names what would be deleted, with the call that confirms it;
-    ``delete(ref="<id>:yes-<code>")`` deletes. The code
-    (accounts.confirmation_code) is bound to the account, the note and its
-    version, and holds for 15 to 30 minutes; a wrong or stale one is refused.
-    The wording of the first answer is the one trialled (docs/trials.md,
-    "Asking before a delete"): keep it word for word."""
+    """Delete one of your own notes, in two calls. It cannot be undone.
+
+    The first call deletes nothing: it says what would be deleted and gives
+    the `ref` that confirms it. Read the note first, delete only what the
+    person named, and tell them what you deleted and what you kept.
+
+    Args:
+        ref: Your note, e.g. "3f9a2c"; to confirm, the ref the first call
+            gave, e.g. "3f9a2c:yes-1a2b".
+
+    Returns:
+        First what would be deleted; after the confirming call, what was.
+        The id stays and answers as deleted, with no content.
+
+    Example:
+        destroy {"path": "reticula/delete", "ref": "3f9a2c"}
+    """
+    # In two steps, the same for every client. ``delete(ref="<id>")`` deletes
+    # nothing and names what would be deleted, with the call that confirms it;
+    # ``delete(ref="<id>:yes-<code>")`` deletes. The code
+    # (accounts.confirmation_code) is bound to the account, the note and its
+    # version, and holds for 15 to 30 minutes; a wrong or stale one is refused.
+    # The wording of the first answer is the one trialled (docs/trials.md,
+    # "Asking before a delete"): keep it word for word.
     base, sep, code = ref.partition(CONFIRM)
     node = resolve_ref(conn, viewer, base)
     if node["author"] != viewer.person_id:
@@ -596,7 +693,7 @@ def _answer_offer(
     conn: Conn, viewer: Account, offer: Row, mode: str, *, block: bool
 ) -> str:
     mode = (mode or "add").strip().lower()
-    if mode not in access.MODES:
+    if mode not in grants.MODES:
         raise ReticulaError(BAD_INPUT, "mode must be add, read or none")
     if block and mode != "none":
         raise ReticulaError(
@@ -624,7 +721,7 @@ def _answer_offer(
             " to you"
         )
     hub_row = api.node_row(conn, offer["hub_node_id"])
-    given = access.hub_access(conn, viewer.person_id, offer["hub_node_id"]) or mode
+    given = grants.hub_access(conn, viewer.person_id, offer["hub_node_id"]) or mode
     what = "read and add" if given == "add" else "read"
     return (
         f"you can now {what} in {_name(hub_row)} and in the hubs under it, shared"
@@ -636,7 +733,7 @@ def _list_access(conn: Conn, viewer: Account, hub: Row) -> str:
     """Who has access. The full list goes to the hub's admin and to people who
     can add to it; anyone else sees the owner and their own entry only (a display
     rule: the permissions are unchanged)."""
-    mode = access.shown_access(conn, viewer.person_id, hub["id"])
+    mode = grants.shown_access(conn, viewer.person_id, hub["id"])
     lines = [f"access to hub {_name(hub)}", f"{_handle(conn, hub['author'])} admin"]
     if viewer.person_id == hub["author"] or mode == "add":
         rows = conn.execute(
@@ -645,7 +742,7 @@ def _list_access(conn: Conn, viewer: Account, hub: Row) -> str:
             (hub["id"],),
         ).fetchall()
         # a grant is printed as it was given; a hub above may give more
-        adders = access.adders_from_above(conn, viewer.person_id, hub["id"])
+        adders = grants.adders_from_above(conn, viewer.person_id, hub["id"])
         for r in rows:
             if r["grantee"] == PUBLIC:
                 continue  # not a person: said below, from public_nodes()
@@ -667,7 +764,7 @@ def _list_access(conn: Conn, viewer: Account, hub: Row) -> str:
                 f" accept (shared by {_handle(conn, r['granted_by'])})"
             )
         # the grants on the hub itself are not everyone who reads it
-        above, others = access.readers_above(conn, viewer.person_id, hub["id"])
+        above, others = grants.readers_above(conn, viewer.person_id, hub["id"])
         for p in above:
             who = f"@{p['handle']}" if p["handle"] else p["person"]
             lines.append(f"{who} {p['mode']} (through a hub above this one)")
@@ -754,14 +851,33 @@ def _share_public(conn: Conn, viewer: Account, hub_row: Row, mode: str) -> str:
     )
 
 
+@action(SHARE, kinds=["hub"])
 def share(
     conn: Conn,
     viewer: Account,
     *,
     hub: str,
     person: str | None = None,
-    mode: str = "add",
+    mode: Mode = "add",
 ) -> str:
+    """Give a person access to a hub, change it, or take it away.
+
+    Access to a hub covers the hubs under it. What a person has read
+    cannot be taken back.
+
+    Args:
+        hub: The hub, e.g. "9ab6128c".
+        person: Who: a handle or a person ID, e.g. "@mira". Left out, the
+            call only lists who has access, as `reticula/access` does.
+        mode: add: they read and add notes; read: only when the person asks
+            for read-only; none: take the access away, or leave the hub.
+
+    Returns:
+        Who now has which access, or that the share waits for their yes.
+
+    Example:
+        share {"path": "reticula/share", "hub": "9ab6128c", "person": "@mira"}
+    """
     hub, block = _block_form(hub)
     if person is not None and _is_self(viewer, person):
         # the answer to a share that waits: its hub is not readable yet, so it
@@ -778,9 +894,11 @@ def share(
     hub_row = _resolve_hub(conn, viewer, hub, adding=False)
     if person is None:
         return _list_access(conn, viewer, hub_row)
-    mode = (mode or "add").strip().lower()
-    if mode not in access.MODES:
+    # a handler is also called directly, with a mode as someone typed it
+    wanted = (mode or "add").strip().lower()
+    if wanted not in grants.MODES:
         raise ReticulaError(BAD_INPUT, "mode must be add, read or none")
+    mode = cast(Mode, wanted)
     ref = person.strip()
     if ref.lower() == PUBLIC:  # the public page, not a person: "@public" would be
         return _share_public(conn, viewer, hub_row, mode)
@@ -796,7 +914,7 @@ def share(
         )
     # Refuse before looking the person up: a viewer who may not grant must get
     # the same answer whether or not that handle exists or has access.
-    access.precheck_grant(
+    grants.precheck_grant(
         conn,
         granter=viewer.person_id,
         hub=hub_row,
@@ -828,25 +946,25 @@ def share(
             " members add."
         )
     owned_before = (
-        len(access.hubs_to_detach(conn, hub_row["id"], grantee.person_id))
+        len(grants.hubs_to_detach(conn, hub_row["id"], grantee.person_id))
         if mode == "none"
         else 0
     )
     # A share waits until its grantee says yes, unless they said yes to the
-    # viewer before (access.have_shared; migrations 0304, 0305): until then
+    # viewer before (grants.have_shared; migrations 0304, 0305): until then
     # nothing of the hub reaches them. set_grant decides it under the hub lock.
     pending = api.set_grant(conn, viewer, hub_row["id"], grantee.person_id, mode)
     who = f"@{grantee.handle}"
     where = _name(hub_row)
     if mode == "none":
-        left = access.hub_access(conn, grantee.person_id, hub_row["id"])
+        left = grants.hub_access(conn, grantee.person_id, hub_row["id"])
         extra = (
             f"; {who} still has {left} access through a hub above this one"
             if left
             else ""
         )
         detached = owned_before - len(
-            access.hubs_to_detach(conn, hub_row["id"], grantee.person_id)
+            grants.hubs_to_detach(conn, hub_row["id"], grantee.person_id)
         )
         if detached > 0:
             extra += (
@@ -871,3 +989,19 @@ def share(
         )
     add = tool_call("put", text="...", hub=hub_row["address"][-8:])
     return out + f"\nnext: {add} to add something for them"
+
+
+@action(GET, kinds=["hub"])
+def access(conn: Conn, viewer: Account, *, hub: str) -> str:
+    """List who has access to a hub, and in which mode.
+
+    Args:
+        hub: The hub: its id or the last 6+ characters of it, e.g. "9ab6128c".
+
+    Returns:
+        One line per person with access. Nothing is changed.
+
+    Example:
+        get {"path": "reticula/access", "hub": "9ab6128c"}
+    """
+    return share(conn, viewer, hub=hub, person=None)

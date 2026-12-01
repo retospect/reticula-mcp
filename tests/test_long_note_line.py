@@ -81,5 +81,5 @@ def test_the_number_comes_from_the_index(conn, make_account, monkeypatch):
 
 def test_a_long_hub_text_names_the_kind(conn, make_account):
     z = make_account()
-    out = handlers.put(conn, z, kind="hub", title="H", text="h" * (reads() + 5))
+    out = handlers.put(conn, z, t="hub", title="H", text="h" * (reads() + 5))
     assert "this hub is " in out.splitlines()[-1]

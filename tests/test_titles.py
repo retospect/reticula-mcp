@@ -64,7 +64,7 @@ def test_a_title_of_only_whitespace_is_no_title(conn, make_account):
     z = make_account()
     note = addr(handlers.put(conn, z, text="body line", title=" \n\t "))
     assert node(conn, note)["title"] is None
-    refused(handlers.put, conn, z, text="x", kind="hub", title="\n \t")
+    refused(handlers.put, conn, z, text="x", t="hub", title="\n \t")
 
 
 def test_emoji_and_accents_are_kept(conn, make_account):
@@ -81,8 +81,8 @@ def test_a_note_or_hub_title_over_100_is_refused_naming_the_limit(conn, make_acc
     z = make_account()
     err = refused(handlers.put, conn, z, text="x", title="a" * 101)
     assert "100" in err.message and "100" in (err.hint or "")
-    refused(handlers.put, conn, z, text="x", kind="hub", title="h" * 101)
-    assert "saved" in handlers.put(conn, z, text="x", kind="hub", title="h" * 100)
+    refused(handlers.put, conn, z, text="x", t="hub", title="h" * 101)
+    assert "saved" in handlers.put(conn, z, text="x", t="hub", title="h" * 100)
 
 
 def test_the_limit_counts_after_flattening(conn, make_account):
@@ -95,7 +95,7 @@ def test_the_limit_counts_after_flattening(conn, make_account):
 def test_a_paper_title_may_have_200(conn, make_account):
     z = make_account()
     out = handlers.put(
-        conn, z, text="", kind="paper", title="p" * 200, ext_id="doi:10.1/long"
+        conn, z, text="", t="paper", title="p" * 200, ext_id="doi:10.1/long"
     )
     assert "saved" in out
     err = refused(
@@ -103,7 +103,7 @@ def test_a_paper_title_may_have_200(conn, make_account):
         conn,
         z,
         text="",
-        kind="paper",
+        t="paper",
         title="p" * 201,
         ext_id="doi:10.1/x",
     )
@@ -144,7 +144,7 @@ def test_get_shows_a_whole_paper_title(conn, make_account):
     title = "On the " + "very " * 30 + "long title"
     assert 100 < len(title) <= 200
     paper = addr(
-        handlers.put(conn, z, text="", kind="paper", title=title, ext_id="doi:10.1/p")
+        handlers.put(conn, z, text="", t="paper", title=title, ext_id="doi:10.1/p")
     )
     head = search.get(conn, z, ref=paper).splitlines()[0]
     assert f'"{title}"' in head

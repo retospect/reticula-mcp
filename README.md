@@ -251,7 +251,7 @@ A call is one JSON object. `path` names what to do, `<package>/<action>`, and ev
 
 A path that ends in `?` returns help made from the action's signature and runs nothing: `?` lists what is installed, `reticula/?` the actions below, `reticula/put?` the arguments of one.
 
-The actions and their arguments are not listed here, so that this page cannot go out of date. They are defined in `src/reticula_mcp/plugins/reticula/__init__.py`, each with the text an assistant reads about it, and a server prints them: `uv run mcp-dispatch help reticula/` lists the actions and `uv run mcp-dispatch help reticula/put` shows the arguments of one.
+The actions and their arguments are not listed here, so that this page cannot go out of date. They are defined, each with the text an assistant reads about it, in `src/reticula_mcp/content/handlers.py`, `src/reticula_mcp/graph/handlers.py` and `src/reticula_mcp/search/handlers.py`, and a server prints them: `uv run mcp-dispatch help reticula/` lists the actions and `uv run mcp-dispatch help reticula/put` shows the arguments of one.
 
 The actions come from plugins: Python packages listed under the entry point group `reticula.plugins`, whose tagged methods the server reads when a plugin is first used. The shipped plugin is the one named above.
 

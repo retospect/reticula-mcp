@@ -241,7 +241,7 @@ def test_11_two_paper_stubs_with_the_same_doi_resolve_to_one_paper(conn, make_ac
             conn,
             alice,
             text="",
-            kind="paper",
+            t="paper",
             title="A Paper",
             ext_id="doi:10.1000/ABC.1",
             hub=hub,
@@ -252,14 +252,14 @@ def test_11_two_paper_stubs_with_the_same_doi_resolve_to_one_paper(conn, make_ac
         conn,
         alice,
         text="",
-        kind="paper",
+        t="paper",
         title="Other title",
         ext_id="https://doi.org/10.1000/abc.1",
     )
     assert addr(again) == first
     # another member who can read it gets the existing paper, not a duplicate
     theirs = handlers.put(
-        conn, bob, text="", kind="paper", title="Dup", ext_id="DOI:10.1000/abc.1"
+        conn, bob, text="", t="paper", title="Dup", ext_id="DOI:10.1000/abc.1"
     )
     assert addr(theirs) == first and "already known" in theirs
     n = conn.execute("SELECT count(*) AS n FROM node WHERE kind = 'paper'").fetchone()[
@@ -271,7 +271,7 @@ def test_11_two_paper_stubs_with_the_same_doi_resolve_to_one_paper(conn, make_ac
     eve = make_account()
     mine = addr(
         handlers.put(
-            conn, eve, text="", kind="paper", title="Mine", ext_id="doi:10.1000/abc.1"
+            conn, eve, text="", t="paper", title="Mine", ext_id="doi:10.1000/abc.1"
         )
     )
     assert mine != first
@@ -314,7 +314,7 @@ def test_13_accept_anyone_hub_takes_adds_from_non_members_who_cannot_read(
 ):
     operator, stranger = make_account(), make_account()
     open_hub = addr(
-        handlers.put(conn, operator, text="intake", kind="hub", title="Intake")
+        handlers.put(conn, operator, text="intake", t="hub", title="Intake")
     )
     api.update_atom(
         conn,
@@ -323,7 +323,7 @@ def test_13_accept_anyone_hub_takes_adds_from_non_members_who_cannot_read(
         payload_extra={"accept": "anyone"},
     )
     out = handlers.put(
-        conn, stranger, text="hello from outside", kind="debug", hub=open_hub
+        conn, stranger, text="hello from outside", t="debug", hub=open_hub
     )
     note = addr(out)
     assert can_read(conn, operator, note)  # the operator reads what arrives

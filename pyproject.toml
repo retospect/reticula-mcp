@@ -125,9 +125,10 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B007", "D417", "E402", "F841", "RUF012", "RUF015", "RUF059", "S113"]
 "src/**" = ["RUF059"]
-# Published actions document the arguments an assistant sends, not the call
-# context the dispatcher adds; `mcp-dispatch check` looks at them instead.
-"src/reticula_mcp/plugins/**" = ["RUF059", "D417"]
+# The handlers are the published actions: a docstring there documents the
+# arguments an assistant sends, not what the host hands over before the `*`;
+# `mcp-dispatch check` looks at them instead.
+"src/reticula_mcp/*/handlers.py" = ["RUF059", "D417"]
 
 [tool.ruff.format]
 exclude = ["*.md"]

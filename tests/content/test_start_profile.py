@@ -9,6 +9,7 @@ from reticula_mcp.content.handlers import (
     ONBOARDING_GUIDE,
     START_GUIDE_LIMIT,
     profile,
+    rename,
     short_id,
     start,
 )
@@ -176,7 +177,7 @@ def test_profile_renames_the_handle_and_keeps_ids_and_addresses(conn, make_accou
     versions_before = len(records.versions(conn, me.identity_address))
     assert versions_before == 1
 
-    out = profile(conn, me, handle="After")
+    out = rename(conn, me, handle="After")
     assert "Renamed @before to @after" in out
     assert "person ID did not change" in out
     assert me.person_id in out
@@ -208,6 +209,6 @@ def test_profile_rename_to_a_taken_handle_is_refused(conn, make_account):
     me = make_account(handle="first")
     make_account(handle="second")
     with pytest.raises(ReticulaError) as caught:
-        profile(conn, me, handle="second")
+        rename(conn, me, handle="second")
     assert caught.value.code == "Conflict"
-    assert profile(conn, me, handle="first").startswith("Handle is already @first")
+    assert rename(conn, me, handle="first").startswith("Handle is already @first")

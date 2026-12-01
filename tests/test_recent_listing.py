@@ -70,7 +70,7 @@ def shared_hub(
 
 
 def recent(conn: Conn, viewer: Account, since: str = "7d", **kw: Any) -> str:
-    return search(conn, viewer, query="", since=since, **kw)
+    return search(conn, viewer, q="", since=since, **kw)
 
 
 # ------------------------------------------------------------- parse_since
@@ -193,11 +193,11 @@ def test_an_empty_query_without_since_is_still_refused(
     ana, _ = people(conn, make_account)
     for since in (None, ""):
         with pytest.raises(ReticulaError) as raised:
-            search(conn, ana, query="", since=since)
+            search(conn, ana, q="", since=since)
         assert raised.value.code == "BadInput"
         assert raised.value.message == "`q` is empty"
     with pytest.raises(ReticulaError) as raised:
-        search(conn, ana, query="")
+        search(conn, ana, q="")
     assert raised.value.message == "`q` is empty"
 
 
@@ -207,10 +207,10 @@ def test_since_none_or_empty_lists_by_kind_as_before(
     """With a kind, ``since`` None or empty gives the plain listing."""
     ana, _ = people(conn, make_account)
     mk_hub(conn, ana, "Mine")
-    plain = search(conn, ana, query="", kind="hub")
+    plain = search(conn, ana, q="", t="hub")
     assert plain.startswith("list kind=hub")
-    assert search(conn, ana, query="", kind="hub", since=None) == plain
-    assert search(conn, ana, query="", kind="hub", since="") == plain
+    assert search(conn, ana, q="", t="hub", since=None) == plain
+    assert search(conn, ana, q="", t="hub", since="") == plain
 
 
 @pytest.mark.parametrize(
@@ -223,7 +223,7 @@ def test_a_bad_since_through_search_is_bad_input_with_the_forms(
     ana, _ = people(conn, make_account)
     for query in ("", "kiln"):
         with pytest.raises(ReticulaError) as raised:
-            search(conn, ana, query=query, since=since)
+            search(conn, ana, q=query, since=since)
         assert raised.value.code == "BadInput"
         hint = raised.value.hint
         assert hint is not None
@@ -253,7 +253,7 @@ def test_a_new_account_sees_nothing_from_the_system_account(
     accounts.ensure_system_account(conn)
     content_hooks.on_migrated(conn)
     fresh = make_account()
-    shipped = search(conn, fresh, query="", kind="instruction")
+    shipped = search(conn, fresh, q="", t="instruction")
     assert "nothing that you can read" not in shipped, shipped  # they are there
     out = recent(conn, fresh, "30d")
     assert out.startswith("new since "), out
@@ -826,7 +826,7 @@ def test_kind_hub_lists_only_hubs_and_the_first_line_says_so(
         note = mk_note(conn, bea, "NOTEINHUB note", hub=hub)
     both = recent(conn, ana)
     assert sorted(listed(both)) == sorted([short(hub), short(note)])
-    only = recent(conn, ana, kind="hub")
+    only = recent(conn, ana, t="hub")
     assert listed(only) == [short(hub)], only
     assert " kind=hub" in only.splitlines()[0]
     assert shown_and_total(only) == (1, 1)
@@ -839,13 +839,13 @@ def test_debug_notes_are_listed_only_when_asked_for_by_kind(
     ana, bea = people(conn, make_account)
     hub = shared_hub(conn, clock, bea, ana)
     plain = mk_note(conn, bea, "PLAINNOTE visible", hub=hub)
-    debug = mk_note(conn, bea, "DEBUGTEXT run log", hub=hub, kind="debug")
-    own = mk_note(conn, ana, "OWNDEBUG run log", kind="debug")
+    debug = mk_note(conn, bea, "DEBUGTEXT run log", hub=hub, t="debug")
+    own = mk_note(conn, ana, "OWNDEBUG run log", t="debug")
     out = recent(conn, ana)
     assert listed(out) == [short(plain)], out
     assert shown_and_total(out) == (1, 1)
     assert "DEBUGTEXT" not in out and "OWNDEBUG" not in out
-    asked = recent(conn, ana, kind="debug")
+    asked = recent(conn, ana, t="debug")
     assert sorted(listed(asked)) == sorted([short(debug), short(own)]), asked
 
 
@@ -869,7 +869,7 @@ def test_words_with_since_search_only_notes_with_an_event_since(
     with clock.ago(days=1):
         graph.edit(conn, bea, ref=revised, text="kiln glaze recipe, revised")
     today = mk_note(conn, bea, "kiln loading notes for this week", hub=hub)
-    out = search(conn, ana, query="kiln", since="7d")
+    out = search(conn, ana, q="kiln", since="7d")
     assert re.match(r'search "kiln" since \d{4}-\d\d-\d\d \d\d:\d\dZ', out), out
     found = listed(out)
     assert short(today) in found and short(revised) in found, out
@@ -877,7 +877,7 @@ def test_words_with_since_search_only_notes_with_an_event_since(
     assert "kiln firing schedule" not in out
     assert "edited" in line_of(out, revised)
     # without the restriction the old note is found too
-    assert short(old) in search(conn, ana, query="kiln", limit=20)
+    assert short(old) in search(conn, ana, q="kiln", limit=20)
 
 
 def test_words_with_since_say_when_not_every_match_was_checked(
@@ -895,16 +895,16 @@ def test_words_with_since_say_when_not_every_match_was_checked(
         for n in range(4):
             mk_note(conn, bea, f"kiln log number {n}", hub=hub)
     mk_note(conn, bea, "kiln log of today", hub=hub)
-    whole = search(conn, ana, query="kiln log", since="7d")
+    whole = search(conn, ana, q="kiln log", since="7d")
     assert "note: only the" not in whole, whole  # 5 matches, 200 asked for
     monkeypatch.setattr(since_module, "RANKED", 3)
     start = "note: only the 3 best matches for these words were checked"
-    out = search(conn, ana, query="kiln log", since="7d", limit=2)
+    out = search(conn, ana, q="kiln log", since="7d", limit=2)
     said = [ln for ln in out.splitlines() if ln.startswith(start)]
     assert len(said) == 1, out
     assert "more exact words, or hub=<hub>, narrow it." in said[0]
     assert out.splitlines()[-1].startswith("next: ")
-    in_hub = search(conn, ana, query="kiln log", since="7d", limit=2, hub=hub)
+    in_hub = search(conn, ana, q="kiln log", since="7d", limit=2, hub=hub)
     said = [ln for ln in in_hub.splitlines() if ln.startswith(start)]
     assert len(said) == 1, in_hub
     assert '"hub"' not in said[0]

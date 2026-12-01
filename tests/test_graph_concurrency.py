@@ -120,7 +120,7 @@ def test_handlers_commit_cleanly_through_a_real_transaction(two_conns):
     alice = accounts.create_account(c1, "a@example.com", "pw-correct-horse-1", None)
     bob = accounts.create_account(c1, "b@example.com", "pw-correct-horse-1", None)
     c1.commit()
-    hub = handlers.put(c1, alice, text="", kind="hub", title="H")
+    hub = handlers.put(c1, alice, text="", t="hub", title="H")
     c1.commit()
     address = hub.split()[2]
     handlers.share(c2, alice, hub=address, person=f"@{bob.handle}")

@@ -52,16 +52,16 @@ def test_depth_two_shows_the_note_one_step_further(conn, chain):
     one = handlers.get(conn, ada, ref=a)
     assert f"link explains -> {ref(b)} note" in one
     assert steps(one) == [] and ref(c) not in one
-    two = handlers.get(conn, ada, ref=a, depth=2)
+    two = handlers.get(conn, ada, ref=a, hops=2)
     assert steps(two) == [
         f'- {ref(b)} link exception-to -> {ref(c)} note "C porcelain"'
     ]
     # the same from the other end, the arrows turned
-    back = handlers.get(conn, ada, ref=c, depth=2)
+    back = handlers.get(conn, ada, ref=c, hops=2)
     assert f"link exception-to <- {ref(b)} note" in back
     assert steps(back) == [f'- {ref(b)} link explains <- {ref(a)} note "A cracks"']
     # the middle note has no second step: both ends are on its own link lines
-    assert steps(handlers.get(conn, ada, ref=b, depth=2)) == []
+    assert steps(handlers.get(conn, ada, ref=b, hops=2)) == []
 
 
 def test_a_note_reached_twice_is_shown_once(conn, chain):
@@ -70,11 +70,11 @@ def test_a_note_reached_twice_is_shown_once(conn, chain):
     graph.link(conn, ada, ref=a, to=e, rel="see-also")
     graph.link(conn, ada, ref=e, to=c, rel="see-also")
     graph.link(conn, ada, ref=c, to=a, rel="see-also")  # back to the note itself
-    got = steps(handlers.get(conn, ada, ref=a, depth=2))
+    got = steps(handlers.get(conn, ada, ref=a, hops=2))
     # c is on a link line of a now (c -> a), so it is no second step at all
     assert all(ref(c) not in ln.split(" link ")[1] for ln in got), got
     graph.link(conn, ada, ref=c, to=a, rel="see-also", remove=True)
-    got = steps(handlers.get(conn, ada, ref=a, depth=2))
+    got = steps(handlers.get(conn, ada, ref=a, hops=2))
     assert sum(ref(c) in ln for ln in got) == 1, got
     assert all(ref(a) not in ln for ln in got), got
 
@@ -92,12 +92,12 @@ def test_a_note_the_reader_may_not_read_is_not_shown(conn, make_account):
     graph.link(conn, ada, ref=b, to=loose, rel="see-also")
     # ada may not read ben's private note, ben not ada's note outside the hub
     for viewer, hidden in ((ada, secret), (ben, loose)):
-        got = handlers.get(conn, viewer, ref=a, depth=2)
+        got = handlers.get(conn, viewer, ref=a, hops=2)
         assert ref(hidden) not in got, got
-    assert steps(handlers.get(conn, ada, ref=a, depth=2)) == [
+    assert steps(handlers.get(conn, ada, ref=a, hops=2)) == [
         f'- {ref(b)} link see-also -> {ref(loose)} note "Loose"'
     ]
-    assert steps(handlers.get(conn, ben, ref=a, depth=2)) == [
+    assert steps(handlers.get(conn, ben, ref=a, hops=2)) == [
         f'- {ref(b)} link disputes <- {ref(secret)} note "Doubt"'
     ]
 
@@ -107,14 +107,14 @@ def test_the_second_step_is_capped_and_says_where_the_rest_is(conn, chain):
     for i in range(read.LINKS_SHOWN + 4):
         far = mk_note(conn, ada, f"Firing {i}.", title=f"Firing {i}")
         graph.link(conn, ada, ref=b, to=far, rel="see-also")
-    got = handlers.get(conn, ada, ref=a, depth=2)
+    got = handlers.get(conn, ada, ref=a, hops=2)
     assert len(steps(got)) == read.LINKS_SHOWN
     assert f"and 5 more: {call('get', ref=ref(b))}" in got
 
 
 def test_a_depth_beyond_two_says_so(conn, chain):
     ada, a, _b, c = chain
-    got = handlers.get(conn, ada, ref=a, depth=5)
+    got = handlers.get(conn, ada, ref=a, hops=5)
     assert ref(c) in got
     assert "hops 5 is more than one call reads: this is hops 2" in got
 
@@ -143,7 +143,7 @@ def test_the_count_beyond_the_cap_is_of_readable_notes_only(
     ]
     for far in readable:
         graph.link(conn, ada, ref=b, to=far, rel="see-also")
-    got = handlers.get(conn, ada, ref=a, depth=2)
+    got = handlers.get(conn, ada, ref=a, hops=2)
     assert len(steps(got)) == 1
     assert f"and 2 more: {call('get', ref=ref(b))}" in got
     assert "or more" not in got and "Private" not in got

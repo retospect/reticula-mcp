@@ -72,8 +72,12 @@ def test_readme_names_the_five_tools_and_where_the_actions_are_defined():
     # the actions are not listed, so that the page cannot go out of date: it
     # names the file that defines them and the command that prints them
     assert "| `reticula/" not in section
-    (defined,) = re.findall(r"`(src/reticula_mcp/[\w/]+\.py)`", section)
-    assert (ROOT / defined).is_file()
+    from reticula_mcp.plugins.reticula import Reticula
+
+    defined = re.findall(r"`(src/reticula_mcp/[\w/]+\.py)`", section)
+    assert sorted(ROOT / path for path in defined) == sorted(
+        Path(module.__file__) for module in Reticula.modules
+    )
     assert "uv run mcp-dispatch help reticula/" in section
 
 

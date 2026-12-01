@@ -283,7 +283,7 @@ def test_a_plain_search_names_a_guide_that_fits_after_the_notes(
     asked = "share a hub with someone"
     reply = call(conn, me, "search", q=asked)
     notes, guides = reply.split("\n\n[skill]\n")
-    assert notes == "[reticula]\n" + search_handlers.search(conn, me, query=asked)
+    assert notes == "[reticula]\n" + search_handlers.search(conn, me, q=asked)
     assert "Vet hub" in notes
     assert reply.count("[reticula]") == reply.count("[skill]") == 1
     lines = guides.splitlines()
@@ -307,7 +307,7 @@ def test_a_plain_search_that_fits_no_guide_is_the_search_of_the_notes(
     # no word of a guide, and one word of several: one is too little
     for asked in ("labrador", "zzzz", "hub", "share", "notes about the dog"):
         reply = call(conn, me, "search", q=asked)
-        assert reply == search_handlers.search(conn, me, query=asked), asked
+        assert reply == search_handlers.search(conn, me, q=asked), asked
         assert "[reticula]" not in reply and "[skill]" not in reply, asked
         assert "skill/get" not in reply and not named(reply), asked
     assert "Labrador" in call(conn, me, "search", q="labrador")
@@ -318,7 +318,7 @@ def test_a_search_for_another_kind_names_no_guide(conn: Conn, me: Account) -> No
     asked = "share a hub with someone"
     for kind in ("hub", "note", "person", "instruction"):
         reply = call(conn, me, "search", q=asked, t=kind)
-        assert reply == search_handlers.search(conn, me, query=asked, kind=kind)
+        assert reply == search_handlers.search(conn, me, q=asked, t=kind)
         assert "[skill]" not in reply and "skill/get" not in reply, kind
 
 

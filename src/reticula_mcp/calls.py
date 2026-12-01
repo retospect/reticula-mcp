@@ -8,8 +8,8 @@ sends it.
 it, so there is one form, the form of the skills and of the help. A value in
 angle brackets is a blank for the assistant to fill.
 
-The tool of an action is read off its tag (``plugins/reticula``) when a
-call is named: nothing repeats it here.
+The tool of an action is read off its tag, on the handler that is the
+action, when a call is named: nothing repeats it here.
 """
 
 from __future__ import annotations
@@ -31,10 +31,11 @@ def tool(action: str) -> str:
 
     from reticula_mcp.plugins.reticula import Reticula
 
-    tagged = getattr(getattr(Reticula, action, None), TAG_ATTR, None)
-    if tagged is None:
-        raise KeyError(f"reticula has no action {action!r}")
-    return str(tagged.tool)
+    for module in Reticula.modules:
+        tagged = getattr(getattr(module, action, None), TAG_ATTR, None)
+        if tagged is not None:
+            return str(tagged.tool)
+    raise KeyError(f"reticula has no action {action!r}")
 
 
 def call(action: str, /, **args: Any) -> str:

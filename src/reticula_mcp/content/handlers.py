@@ -1,11 +1,13 @@
-"""Tool handlers: start, profile. OWNED BY the content lane.
+"""The actions start, profile and rename. OWNED BY the content lane.
 
 Handler contract (all lanes): a plain sync function
-``handler(conn, viewer, **params) -> str``. ``conn`` is a psycopg connection
-inside a transaction owned by the caller (do not commit); ``viewer`` is the
-authenticated :class:`~reticula_mcp.accounts.Account`. Parameters are exactly
-the tool's parameters, keyword-only, same names and defaults as in
-``server.py`` (a test compares the signatures). Return compact markdown; raise
+``handler(conn, viewer, *, <arguments>) -> str``, tagged with the tool it
+goes through. It is the action itself: the dispatcher hands it ``conn`` and
+``viewer`` by their names and checks the arguments after the ``*`` against
+its type hints; its docstring is the help an assistant reads, so internal
+notes are comments. ``conn`` is a psycopg connection inside a transaction
+owned by the caller (do not commit); ``viewer`` is the authenticated
+:class:`~reticula_mcp.accounts.Account`. Return compact markdown; raise
 :class:`~reticula_mcp.errors.ReticulaError` for failures.
 """
 
@@ -13,6 +15,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from mcp_dispatch import CREATE, GET, action
 
 from reticula_mcp import accounts, connection, public, settings
 from reticula_mcp.accounts import Account
@@ -357,8 +361,18 @@ def _guide_lines() -> list[str]:
     return lines
 
 
+@action(GET)
 def start(conn: Conn, viewer: Account) -> str:
-    """Identity, the starter instruction, and the caller's hubs."""
+    """Begin here in every new conversation: who you are and how to work.
+
+    Returns:
+        The account, the starter instruction, the hubs you can use and the
+        shares that wait for an answer.
+
+    Example:
+        get {"path": "reticula/start"}
+    """
+    # Identity, the starter instruction, and the caller's hubs.
     starter = bootstrap.starter_instruction()
     hubs = _hub_rows(conn, viewer)
     out = [
@@ -433,25 +447,47 @@ def _identity_versions(conn: Conn, viewer: Account) -> int:
     return int(row["n"]) if row else 0
 
 
-def profile(
-    conn: Conn,
-    viewer: Account,
-    *,
-    handle: str | None = None,
-) -> str:
-    """Show the account, or rename its handle. The settings (settings.py) are
-    listed with the call that changes each."""
-    if handle is not None:
-        old = viewer.handle
-        viewer = accounts.set_handle(conn, viewer, handle)
-        if viewer.handle == old:
-            return f"Handle is already @{old}. Nothing changed."
-        head = (
-            f"Renamed @{old} to @{viewer.handle}. The person ID did not change:"
-            f" {viewer.person_id}. Your notes keep their addresses."
-        )
-    else:
-        head = f"@{viewer.handle}"
+@action(GET)
+def profile(conn: Conn, viewer: Account) -> str:
+    """Show the account: handle, person ID, hubs and settings.
+
+    Returns:
+        The profile, and for each setting the call that changes it.
+
+    Example:
+        get {"path": "reticula/profile"}
+    """
+    # The settings (settings.py) are listed with the call that changes each.
+    return _profile(conn, viewer, f"@{viewer.handle}")
+
+
+@action(CREATE)
+def rename(conn: Conn, viewer: Account, *, handle: str) -> str:
+    """Change the account's handle. The person ID and every note keep their ids.
+
+    Args:
+        handle: The new handle, 3-32 characters of a-z 0-9 _ -, e.g. "reto".
+
+    Returns:
+        The old and the new handle. Handles are unique on this instance.
+
+    Example:
+        create {"path": "reticula/rename", "handle": "reto"}
+    """
+    # The account as `profile` shows it, under a first line that says what
+    # was renamed.
+    old = viewer.handle
+    viewer = accounts.set_handle(conn, viewer, handle)
+    if viewer.handle == old:
+        return f"Handle is already @{old}. Nothing changed."
+    head = (
+        f"Renamed @{old} to @{viewer.handle}. The person ID did not change:"
+        f" {viewer.person_id}. Your notes keep their addresses."
+    )
+    return _profile(conn, viewer, head)
+
+
+def _profile(conn: Conn, viewer: Account, head: str) -> str:
     out = [
         head,
         f"person: {viewer.person_id}",

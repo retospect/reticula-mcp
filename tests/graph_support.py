@@ -65,7 +65,7 @@ def mk_hub(
             conn,
             owner,
             text=f"hub {title}",
-            kind="hub",
+            t="hub",
             title=title,
             hub=parent,
             preset=preset,

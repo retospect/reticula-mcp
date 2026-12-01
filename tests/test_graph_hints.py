@@ -24,7 +24,7 @@ def err(call, *args, **kwargs) -> ReticulaError:
 
 
 def paper(conn, who, ext_id, title="P") -> str:
-    return handlers.put(conn, who, text="", kind="paper", title=title, ext_id=ext_id)
+    return handlers.put(conn, who, text="", t="paper", title=title, ext_id=ext_id)
 
 
 def papers(conn) -> int:

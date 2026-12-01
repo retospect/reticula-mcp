@@ -93,7 +93,7 @@ def test_the_how_to_notes_of_0_5_0_are_deleted_and_the_rest_stays(
     assert system is not None
     how_tos = {slug: shipped_node(conn, slug) for slug in SLUGS}
     kept = {slug: shipped_node(conn, slug) for slug in KEPT}
-    before = search(conn, ana, query="", kind="instruction")
+    before = search(conn, ana, q="", t="instruction")
     assert sorted(listed(before)) == sorted(
         short_id(n["address"]) for n in (kept["starter"], *how_tos.values())
     )
@@ -125,11 +125,11 @@ def test_the_how_to_notes_of_0_5_0_are_deleted_and_the_rest_stays(
             assert was["text"].splitlines()[0] not in answer
 
     # the search for instructions finds the starter and nothing else
-    after = search(conn, ana, query="", kind="instruction")
+    after = search(conn, ana, q="", t="instruction")
     assert listed(after) == [short_id(kept["starter"]["address"])]
     assert after.splitlines()[0].startswith("list kind=instruction: 1 of 1,")
     for was in how_tos.values():
-        for asked in (after, search(conn, ana, query=was["title"])):
+        for asked in (after, search(conn, ana, q=was["title"])):
             assert short_id(was["address"]) not in listed(asked)
             # the first line repeats what was asked; no result has the title
             assert f'"{was["title"]}"' not in "\n".join(asked.splitlines()[1:])
@@ -318,12 +318,12 @@ def test_the_upgrade_is_no_news_to_the_accounts_that_were_there(
         assert bootstrap.ensure_shipped_content(conn, api).removed == SLUGS
     assert start(conn, ana) == quiet.replace("read 4 notes", "read 1 note")
     assert "read 4 notes" in quiet
-    news = search(conn, ana, query="", since="7d")
+    news = search(conn, ana, q="", since="7d")
     assert listed(news) == [] and "nothing that you can read" in news
 
     with clock.ago(hours=1):
         delete_now(conn, bea, note)
-    news = search(conn, ana, query="", since="7d")
+    news = search(conn, ana, q="", since="7d")
     assert listed(news) == [short_id(note)]
     assert "deleted by @bea" in news
 
@@ -389,7 +389,7 @@ def test_migrate_of_a_0_5_0_database(
         assert [r["address"] for r in gone] == addresses
         viewer = accounts.get_account(c, ana.id)
         assert isinstance(viewer, Account)
-        assert len(listed(search(c, viewer, query="", kind="instruction"))) == 1
+        assert len(listed(search(c, viewer, q="", t="instruction"))) == 1
         records_after = count(c, "record")
         c.rollback()
     assert cli.main(["migrate"]) == 0  # running it again changes nothing

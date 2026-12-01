@@ -36,7 +36,7 @@ def hash_embedder(monkeypatch):
 
 
 def search(conn: Conn, viewer: Account, query: str, **kw: Any) -> str:
-    return handlers.search(conn, viewer, query=query, **kw)
+    return handlers.search(conn, viewer, q=query, **kw)
 
 
 def get(conn: Conn, viewer: Account, ref: str, **kw: Any) -> str:
@@ -376,11 +376,11 @@ def test_a_tag_the_viewer_cannot_read_does_not_surface(conn, make_account):
 
 
 def _tree(conn: Conn, who: Account) -> dict[str, str]:
-    top = address(graph.put(conn, who, kind="hub", title="Top"))
-    sub = address(graph.put(conn, who, kind="hub", title="Sub", hub=top))
-    deep = address(graph.put(conn, who, kind="hub", title="Deep", hub=sub))
-    deeper = address(graph.put(conn, who, kind="hub", title="Deeper", hub=deep))
-    other = address(graph.put(conn, who, kind="hub", title="Other"))
+    top = address(graph.put(conn, who, t="hub", title="Top"))
+    sub = address(graph.put(conn, who, t="hub", title="Sub", hub=top))
+    deep = address(graph.put(conn, who, t="hub", title="Deep", hub=sub))
+    deeper = address(graph.put(conn, who, t="hub", title="Deeper", hub=deep))
+    other = address(graph.put(conn, who, t="hub", title="Other"))
     for hub, name in (
         (top, "T"),
         (sub, "S"),
@@ -451,8 +451,8 @@ def _private_filing(
     files it under Sub with a PRIVATE statement. carol must not learn of that.
     Returns (bob, carol, address of Sub)."""
     alice, bob, carol = (make_account(handle=h) for h in ("alice", "bob", "carol"))
-    top = address(graph.put(conn, alice, kind="hub", title="Top"))
-    sub = address(graph.put(conn, alice, kind="hub", title="Sub", hub=top))
+    top = address(graph.put(conn, alice, t="hub", title="Top"))
+    sub = address(graph.put(conn, alice, t="hub", title="Sub", hub=top))
     share_to(conn, alice, top, "@carol", "read")
     share_to(conn, alice, top, "@bob", "read")
     note = resolve_ref(
@@ -489,22 +489,22 @@ def _kinds(conn: Conn, who: Account) -> None:
 def test_kind_filters(conn, make_account):
     alice = make_account(handle="alice")
     _kinds(conn, alice)
-    assert titles(search(conn, alice, "giraffe", kind="note")) == ["giraffe N"]
-    assert titles(search(conn, alice, "giraffe", kind="hub")) == ["giraffe H"]
+    assert titles(search(conn, alice, "giraffe", t="note")) == ["giraffe N"]
+    assert titles(search(conn, alice, "giraffe", t="hub")) == ["giraffe H"]
 
 
 def test_an_empty_kind_means_every_kind(conn, make_account):
     alice = make_account(handle="alice")
     _kinds(conn, alice)
-    assert len(titles(search(conn, alice, "giraffe", kind=""))) == 3
-    assert len(titles(search(conn, alice, "giraffe", kind="  "))) == 3
+    assert len(titles(search(conn, alice, "giraffe", t=""))) == 3
+    assert len(titles(search(conn, alice, "giraffe", t="  "))) == 3
 
 
 @pytest.mark.parametrize("kind", [" Note ", "NOTE", "Note"])
 def test_kind_ignores_case_and_surrounding_whitespace(conn, make_account, kind):
     alice = make_account(handle="alice")
     _kinds(conn, alice)
-    assert titles(search(conn, alice, "giraffe", kind=kind)) == ["giraffe N"]
+    assert titles(search(conn, alice, "giraffe", t=kind)) == ["giraffe N"]
 
 
 @pytest.mark.parametrize("kind", ["banana", "notes"])
@@ -513,7 +513,7 @@ def test_an_unknown_kind_is_bad_input_naming_the_kinds_that_exist(
 ):
     alice = make_account(handle="alice")
     _kinds(conn, alice)
-    err = error_of(lambda: search(conn, alice, "giraffe", kind=kind))
+    err = error_of(lambda: search(conn, alice, "giraffe", t=kind))
     assert err.code == "BadInput"
     for name in ("note", "hub", "paper", "instruction", "debug"):
         assert name in (err.hint or "")
@@ -542,10 +542,10 @@ def _tree_sizes(conn: Conn, who: Account) -> Node:
 @pytest.mark.parametrize("depth", [0, -3, 1, 4, 5, 1_000_000])
 def test_any_depth_answers_without_error(conn, make_account, depth):
     alice = make_account(handle="alice")
-    top = address(graph.put(conn, alice, kind="hub", title="Top"))
-    sub = address(graph.put(conn, alice, kind="hub", title="Sub", hub=top))
+    top = address(graph.put(conn, alice, t="hub", title="Top"))
+    sub = address(graph.put(conn, alice, t="hub", title="Sub", hub=top))
     graph.put(conn, alice, text="leaf", hub=sub)
-    assert get(conn, alice, top, depth=depth).startswith("")
+    assert get(conn, alice, top, hops=depth).startswith("")
 
 
 def _without_depth_line(out: str) -> str:
@@ -556,16 +556,14 @@ def _without_depth_line(out: str) -> str:
 
 def test_depth_is_clamped_to_one_through_two(conn, make_account):
     alice = make_account(handle="alice")
-    chain = [address(graph.put(conn, alice, kind="hub", title="L0"))]
+    chain = [address(graph.put(conn, alice, t="hub", title="L0"))]
     for level in range(1, 7):
         chain.append(
-            address(
-                graph.put(conn, alice, kind="hub", title=f"L{level}", hub=chain[-1])
-            )
+            address(graph.put(conn, alice, t="hub", title=f"L{level}", hub=chain[-1]))
         )
     graph.put(conn, alice, text="at the bottom", hub=chain[-1])
     answers = {
-        d: get(conn, alice, chain[0], depth=d) for d in (-3, 0, 1, 2, 3, 4, 10**6)
+        d: get(conn, alice, chain[0], hops=d) for d in (-3, 0, 1, 2, 3, 4, 10**6)
     }
     assert answers[0] == answers[-3] == answers[1]
     assert answers[1] != answers[2]
@@ -596,7 +594,7 @@ def test_a_wide_hub_stays_under_150_lines_and_says_where_it_stopped(
 ):
     alice = make_account(handle="alice")
     top = _wide_tree(conn, alice)
-    out = get(conn, alice, top["address"], depth=depth)
+    out = get(conn, alice, top["address"], hops=depth)
     lines = out.splitlines()
     assert len(lines) < 150
     notice = [ln for ln in lines if "not expanded" in ln]
@@ -605,7 +603,7 @@ def test_a_wide_hub_stays_under_150_lines_and_says_where_it_stopped(
     named = re.search(r'"ref": "([0-9a-f]{8})"\}', notice[0])
     assert named
     assert named.group(1) in out
-    sub = get(conn, alice, named.group(1), depth=1)
+    sub = get(conn, alice, named.group(1), hops=1)
     assert " hub " in sub.splitlines()[0]
     # every sub-hub is listed, opened or not
     assert all(f'"Hub {i}"' in out for i in range(1, 31))
@@ -614,8 +612,8 @@ def test_a_wide_hub_stays_under_150_lines_and_says_where_it_stopped(
 def test_a_deep_hub_read_at_depth_four_is_the_depth_two_answer(conn, make_account):
     alice = make_account(handle="alice")
     top = _tree_sizes(conn, alice)
-    two = get(conn, alice, top["address"], depth=2)
-    four = get(conn, alice, top["address"], depth=4)
+    two = get(conn, alice, top["address"], hops=2)
+    four = get(conn, alice, top["address"], hops=4)
     assert _without_depth_line(four) == two
     assert "Hub 1.1.1" not in four and len(four.splitlines()) < 150
 
@@ -623,7 +621,7 @@ def test_a_deep_hub_read_at_depth_four_is_the_depth_two_answer(conn, make_accoun
 def test_a_hub_that_fits_the_budget_has_no_notice(conn, make_account):
     alice = make_account(handle="alice")
     top = _tree_sizes(conn, alice)
-    out = get(conn, alice, top["address"], depth=2)
+    out = get(conn, alice, top["address"], hops=2)
     assert "not expanded" not in out and len(out.splitlines()) < 150
     assert "Hub 6.6" in out  # every sub-hub of every sub-hub was opened
 
@@ -642,7 +640,7 @@ def test_the_budget_counts_only_what_the_viewer_may_read(conn, make_account):
             audience="private",
         )
         file_under(conn, private, top)
-    out = get(conn, carol, top["address"], depth=4)
+    out = get(conn, carol, top["address"], hops=4)
     assert "Private" not in out and "sub-hubs:" not in out
 
 

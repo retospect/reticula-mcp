@@ -633,7 +633,7 @@ def _split(out: str) -> tuple[list[str], list[str]]:
 def search_keys(conn: Conn, world: World, query: str) -> list[str] | None:
     """Keys of the results in the order ``handlers.search`` lists them; None
     for 'no results'. The weak rows are no results (weak_keys)."""
-    out = handlers.search(conn, world.account, query=query, limit=10)
+    out = handlers.search(conn, world.account, q=query, limit=10)
     lines, _weak = _split(out)
     if not lines:
         assert ": no results." in out, out
@@ -643,7 +643,7 @@ def search_keys(conn: Conn, world: World, query: str) -> list[str] | None:
 
 def weak_keys(conn: Conn, world: World, query: str) -> list[str]:
     """Keys of the rows under handlers.WEAK, in their order."""
-    out = handlers.search(conn, world.account, query=query, limit=10)
+    out = handlers.search(conn, world.account, q=query, limit=10)
     _rows, weak = _split(out)
     return [world.key_of_short[ln[2:10]] for ln in weak]
 
@@ -780,7 +780,7 @@ def test_real_model_nonsense_gets_only_weak_rows_under_their_line(conn, real_wor
     """No result, and what is nearest in meaning stands under the line that
     says it may be unrelated: at most find.WEAK_SHOWN rows."""
     for q in of_class(NONSENSE):
-        out = handlers.search(conn, real_world.account, query=q.text, limit=10)
+        out = handlers.search(conn, real_world.account, q=q.text, limit=10)
         rows, weak = _split(out)
         assert rows == [] and ": no results." in out, out
         assert 0 < len(weak) <= find.WEAK_SHOWN, out

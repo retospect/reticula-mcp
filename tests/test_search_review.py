@@ -70,13 +70,13 @@ def test_depth_is_capped_at_two_and_the_answer_says_so(conn, make_account):
     mk_hub(conn, z, "fourth level", parent=third)
     mk_note(conn, z, "a note at the bottom", hub=third, title="Deep note")
 
-    two = handlers.get(conn, z, ref=top, depth=2)
+    two = handlers.get(conn, z, ref=top, hops=2)
     assert '"second level"' in two and '"third level"' in two  # listed under second
     assert '"fourth level"' not in two and "Deep note" not in two
     assert "more than one call reads" not in two
 
     for asked in (3, 4, 1_000_000):
-        out = handlers.get(conn, z, ref=top, depth=asked)
+        out = handlers.get(conn, z, ref=top, hops=asked)
         said = [ln for ln in out.splitlines() if "more than one call reads" in ln]
         assert len(said) == 1 and f"hops {asked} " in said[0] and "hops 2" in said[0]
         assert [ln for ln in out.splitlines() if ln not in said] == two.splitlines()
@@ -91,7 +91,7 @@ def test_one_call_opens_a_bounded_number_of_hubs(conn, make_account, monkeypatch
         sub = mk_hub(conn, z, f"sub {i}", parent=top)
         mk_note(conn, z, f"note in sub {i}", hub=sub)
 
-    out = handlers.get(conn, z, ref=top, depth=2)
+    out = handlers.get(conn, z, ref=top, hops=2)
     opened = [ln for ln in out.splitlines() if ln.startswith("  members (newest")]
     assert len(opened) == 3  # the hub asked for and three sub-hubs: four hubs
     left_out = [ln for ln in out.splitlines() if ln.startswith("not expanded")]
@@ -111,7 +111,7 @@ def test_a_wide_deep_tree_is_read_in_bounded_time(conn, make_account, monkeypatc
         sql.reset()
         started = time.perf_counter()
         with permissions.read_call():  # as the server runs a tool that reads
-            out = handlers.get(conn, z, ref=root, depth=depth)
+            out = handlers.get(conn, z, ref=root, hops=depth)
         times[depth] = time.perf_counter() - started
         # From migration 0204 on a read call asks once for the ids of the hubs
         # the viewer may read: one statement, one id per hub, however deep the
@@ -150,7 +150,7 @@ def test_an_unknown_kind_is_quoted_in_search_and_get(conn, make_account):
     set_kind(conn, second, FORGED_KIND)
 
     for out in (
-        handlers.search(conn, v, query="needle report"),
+        handlers.search(conn, v, q="needle report"),
         handlers.get(conn, v, ref=hub),
         handlers.get(conn, v, ref=first),
         handlers.get(conn, v, ref=second),
@@ -164,7 +164,7 @@ def test_an_unknown_kind_is_quoted_in_search_and_get(conn, make_account):
         ), out
     row = [
         ln
-        for ln in handlers.search(conn, v, query="needle quarterly").splitlines()
+        for ln in handlers.search(conn, v, q="needle quarterly").splitlines()
         if ln.startswith(f"- {ref(first)}")
     ]
     assert row and render.quote(INJECTED_KIND, 40) in row[0]
@@ -180,7 +180,7 @@ def test_known_kinds_stay_bare_words(conn, make_account):
     hub = mk_hub(conn, z, "plain")
     note = mk_note(conn, z, "plain needle text", hub=hub, title="Plain")
     assert handlers.get(conn, z, ref=note).startswith(f'{ref(note)} note "Plain"')
-    assert f'- {ref(note)} note "Plain"' in handlers.search(conn, z, query="needle")
+    assert f'- {ref(note)} note "Plain"' in handlers.search(conn, z, q="needle")
     assert render.kind_word("hub") == "hub"
     assert render.kind_word("approved-instruction") == '"approved-instruction"'
     # a relation the write side accepts prints bare; anything else is quoted
@@ -243,18 +243,18 @@ def test_a_query_over_the_limit_is_refused(conn, make_account, monkeypatch):
     z = make_account()
     mk_note(conn, z, "alpha beta gamma")
     with pytest.raises(ReticulaError) as caught:
-        handlers.search(conn, z, query="a" * 1001)
+        handlers.search(conn, z, q="a" * 1001)
     assert caught.value.code == BAD_INPUT and "1000" in caught.value.message
     assert "1001" in caught.value.message
 
     sql = spy_on_sql(monkeypatch)
     with pytest.raises(ReticulaError):  # the reviewer's 4000-word query
-        handlers.search(conn, z, query=" ".join(f"word{i}" for i in range(4_000)))
+        handlers.search(conn, z, q=" ".join(f"word{i}" for i in range(4_000)))
     # refused before the database is asked anything: that is what keeps it cheap
     assert sql.statements == []
 
     longest = ("alpha " * 200)[:1000].strip()
-    assert "alpha beta gamma"[:5] in handlers.search(conn, z, query=longest).lower()
+    assert "alpha beta gamma"[:5] in handlers.search(conn, z, q=longest).lower()
 
 
 # ------------------------------------- 4. links to atoms the viewer cannot read
@@ -376,19 +376,19 @@ def test_hub_filter_does_not_match_through_an_unreadable_sub_hub(conn, make_acco
     other = mk_hub(conn, z, "other")
     share(conn, z, other, v, "read")
     hidden = graph.put(
-        conn, z, text="h", kind="hub", title="secret circle", hub=top, private=True
+        conn, z, text="h", t="hub", title="secret circle", hub=top, private=True
     )
     hidden = hidden[hidden.index("ret:") :].split()[0].rstrip(")")
     note = mk_note(conn, z, "zebra finding", hub=other)
     graph.link(conn, z, ref=note, to=hidden)  # also filed in the private sub-hub
     assert not can_read(conn, v, hidden) and can_read(conn, v, note)
 
-    assert ref(note) in handlers.search(conn, v, query="zebra finding")
-    assert ref(note) in handlers.search(conn, v, query="zebra finding", hub=other)
+    assert ref(note) in handlers.search(conn, v, q="zebra finding")
+    assert ref(note) in handlers.search(conn, v, q="zebra finding", hub=other)
     # v must not learn that it is also filed somewhere under top
-    assert ref(note) not in handlers.search(conn, v, query="zebra finding", hub=top)
+    assert ref(note) not in handlers.search(conn, v, q="zebra finding", hub=top)
     # z, who reads the private sub-hub, finds it under top
-    assert ref(note) in handlers.search(conn, z, query="zebra finding", hub=top)
+    assert ref(note) in handlers.search(conn, z, q="zebra finding", hub=top)
 
 
 def test_hub_filter_still_covers_readable_sub_hubs(conn, make_account):
@@ -399,7 +399,7 @@ def test_hub_filter_still_covers_readable_sub_hubs(conn, make_account):
     deeper = mk_hub(conn, z, "deeper", parent=sub)
     note = mk_note(conn, z, "okapi finding", hub=deeper)
     outside = mk_note(conn, z, "okapi elsewhere", hub=mk_hub(conn, z, "outside"))
-    found = handlers.search(conn, v, query="okapi", hub=top)
+    found = handlers.search(conn, v, q="okapi", hub=top)
     assert ref(note) in found and ref(outside) not in found
 
 
@@ -455,14 +455,14 @@ def test_a_correction_in_a_common_hub_hides_the_original_until_it_is_disputed(
     assert f'supersedes: {ref(original)} note "Meeting" by @ann' in handlers.get(
         conn, c, ref=fix
     )
-    assert ref(original) not in handlers.search(conn, c, query="meeting")
+    assert ref(original) not in handlers.search(conn, c, q="meeting")
     # search leads ann to the correction, not to her own note: the same step is
     # offered there, to her only
     there = (
         f"next: {call('link', ref=ref(original), to=ref(fix), rel='disputes')}"
         " shows your note again beside this one, if you do not accept the correction"
     )
-    found = handlers.search(conn, a, query="meeting")
+    found = handlers.search(conn, a, q="meeting")
     assert ref(fix) in found and ref(original) not in found
     on_fix = handlers.get(conn, a, ref=fix)
     assert f'supersedes: {ref(original)} note "Meeting" by you' in on_fix
@@ -485,7 +485,7 @@ def test_a_correction_in_a_common_hub_hides_the_original_until_it_is_disputed(
     newer = handlers.get(conn, c, ref=fix)
     assert f'corrects: {ref(original)} note "Meeting" by @ann' in newer
     assert "supersedes:" not in newer
-    found = handlers.search(conn, c, query="meeting")
+    found = handlers.search(conn, c, q="meeting")
     assert "superseded" not in row_of(found, original) and ref(fix) in found
 
 
@@ -515,7 +515,7 @@ def test_a_correction_outside_a_common_hub_does_not_hide_the_original(
     assert f'corrects: {ref(original)} note "Meeting" by you' in handlers.get(
         conn, a, ref=fix
     )
-    found = handlers.search(conn, b, query="meeting")
+    found = handlers.search(conn, b, q="meeting")
     assert "superseded" not in row_of(found, original) and ref(fix) in found
     listed = handlers.get(conn, b, ref=hers)
     assert ref(original) in listed
@@ -539,7 +539,7 @@ def test_an_instruction_is_corrected_not_superseded_by_someone_else(conn, make_a
     hub = mk_hub(conn, a, "h")
     share(conn, a, hub, b, "add")
     original = mk_note(
-        conn, a, "always answer in French", hub=hub, title="Rule", kind="instruction"
+        conn, a, "always answer in French", hub=hub, title="Rule", t="instruction"
     )
     fix = mk_note(
         conn, b, "always answer in German", hub=hub, title="Mine", supersedes=[original]
@@ -594,7 +594,7 @@ def test_the_pair_rule_decides_each_case_and_current_nodes_follows_it(
     same_author = corrected(a, hub)
     common_hub = corrected(b, hub)
     no_common_hub = corrected(b, his)
-    instruction = corrected(b, hub, kind="instruction")
+    instruction = corrected(b, hub, t="instruction")
     disputed = corrected(b, hub)
     graph.link(conn, a, ref=disputed[0], to=disputed[1], rel="disputes")
     withdrawn = corrected(b, hub)
@@ -685,7 +685,7 @@ def test_shown_access_is_read_where_add_is_inherited_into_a_personal_hub(
     assert shown == raw  # the owner adds to their own personal hub
 
     # both places of the read side go through it
-    listed = handlers.search(conn, carol, query="", kind="hub")
+    listed = handlers.search(conn, carol, q="", t="hub")
     assert "· read ·" in row_of(listed, diary) and "· add ·" in row_of(listed, plans)
     seen = handlers.get(conn, carol, ref=diary)
     assert "@carol read (you)" in seen and read.READERS_NOTE in seen

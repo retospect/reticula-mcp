@@ -69,7 +69,7 @@ def test_one_search_returns_instruction_hub_paper_note_in_one_list(conn, make_ac
     )
     note = make_atom(conn, alice, "Retrieval beats guessing.", title="Why retrieval")
 
-    out = handlers.search(conn, alice, query="retrieval", limit=10)
+    out = handlers.search(conn, alice, q="retrieval", limit=10)
 
     rows = [ln for ln in out.splitlines() if ln.startswith("- ")]
     kinds = {ln.split()[2] for ln in rows}
@@ -104,7 +104,7 @@ def test_search_and_get_never_reveal_what_the_viewer_cannot_read(conn, make_acco
     bobs = make_atom(conn, bob, "zebra bob own", title="Zebra bob own")
     link(conn, bobs, "cites", secret_target)
 
-    out = handlers.search(conn, bob, query="zebra", limit=20)
+    out = handlers.search(conn, bob, q="zebra", limit=20)
     assert ref(visible) in out and ref(bobs) in out
     for hidden in (private, unfiled, secret_target, hidden_hub):
         assert ref(hidden) not in out
@@ -114,7 +114,7 @@ def test_search_and_get_never_reveal_what_the_viewer_cannot_read(conn, make_acco
 
     # exact title of a hidden note must not be findable through the title leg
     for title in ("Zebra private", "Zebra unfiled", "Zebra target"):
-        found = handlers.search(conn, bob, query=title)
+        found = handlers.search(conn, bob, q=title)
         rows = "\n".join(ln for ln in found.splitlines() if ln.startswith("- "))
         for hidden in (private, unfiled, secret_target):
             assert ref(hidden) not in rows
@@ -172,9 +172,9 @@ def test_superseded_note_leaves_default_views_but_stays_retrievable(conn, make_a
         file_under(conn, n, hub)
     supersede(conn, new, old)
 
-    default = handlers.search(conn, alice, query="roadmap")
+    default = handlers.search(conn, alice, q="roadmap")
     assert ref(new) in default and ref(old) not in default
-    both = handlers.search(conn, alice, query="roadmap", include_superseded=True)
+    both = handlers.search(conn, alice, q="roadmap", include_superseded=True)
     assert ref(old) in both and "superseded" in lines_with(both, ref(old))[0]
     assert "superseded" not in lines_with(both, ref(new))[0]
 
@@ -196,7 +196,7 @@ def test_a_superseder_the_viewer_cannot_read_does_not_hide_or_show(conn, make_ac
     file_under(conn, old, hub)
     secret = make_atom(conn, alice, "budget outline revised", audience="private")
     supersede(conn, secret, old)
-    assert ref(old) in handlers.search(conn, bob, query="budget")
+    assert ref(old) in handlers.search(conn, bob, q="budget")
     page = handlers.get(conn, bob, ref=ref(old))
     assert "superseded by" not in page and ref(secret) not in page
 
@@ -232,7 +232,7 @@ def test_hub_read_depth_expands_sub_hubs_and_bounds_the_list(conn, make_account)
     shallow = handlers.get(conn, alice, ref=ref(top))
     assert "sub-hubs:" in shallow and f"{ref(sub)} hub" in shallow
     assert "(1 notes)" in shallow and "Inner note" not in shallow
-    assert "Inner note" in handlers.get(conn, alice, ref=ref(top), depth=2)
+    assert "Inner note" in handlers.get(conn, alice, ref=ref(top), hops=2)
     for i in range(23):
         file_under(conn, make_atom(conn, alice, f"filler {i}", title=f"f{i}"), top)
     big = handlers.get(conn, alice, ref=ref(top))
@@ -275,7 +275,7 @@ def test_instruction_from_outside_the_system_account_is_quoted_with_a_warning(
     file_under(conn, shipped, hub)
 
     # a word both carry: instructions are found by keyword, not by meaning alone
-    found = handlers.search(conn, alice, query="tip", limit=10)
+    found = handlers.search(conn, alice, q="tip", limit=10)
     bad_row = lines_with(found, ref(evil))[0]
     assert render.UNTRUSTED in bad_row and '"Helpful tip"' in bad_row
     assert "approved instruction" not in bad_row
@@ -310,7 +310,7 @@ def test_user_text_cannot_forge_the_end_of_its_own_quote(conn, make_account):
     assert page.count(f"begin {real}") == 1 and page.count(real) == 2
     # the hostile title cannot start a line of its own
     assert all(not ln.startswith("- 12345678") for ln in page.splitlines())
-    row = lines_with(handlers.search(conn, alice, query="innocent"), ref(note))
+    row = lines_with(handlers.search(conn, alice, q="innocent"), ref(note))
     assert len(row) == 1 and '\\"' in row[0]  # quote characters are escaped
 
 
@@ -330,9 +330,9 @@ def test_tombstoned_atom_reads_as_an_address_with_no_content(conn, make_account)
             out = handlers.get(conn, viewer, ref=r)
             assert note["address"] in out and "withdrawn" in out
             assert "quokka" not in out.lower()
-    assert ref(note) not in handlers.search(conn, alice, query="quokka")
+    assert ref(note) not in handlers.search(conn, alice, q="quokka")
     assert ref(note) not in handlers.search(
-        conn, alice, query="quokka", include_superseded=True
+        conn, alice, q="quokka", include_superseded=True
     )
     assert ref(note) not in handlers.get(conn, alice, ref=ref(hub), history=True)
 
@@ -356,12 +356,12 @@ def test_lexical_only_matching_works_with_the_deterministic_embedder(
     make_atom(conn, alice, "Quarterly planning agenda.")
     # no vectors at all: the lexical and title legs carry the result
     conn.execute("DELETE FROM embedding")
-    out = handlers.search(conn, alice, query="aardvark")
+    out = handlers.search(conn, alice, q="aardvark")
     assert lines_with(out, ref(target))
     first = [ln for ln in out.splitlines() if ln.startswith("- ")][0]
     assert ref(target) in first
     # an OR fallback: one word of the query matching is enough when AND fails
-    assert ref(target) in handlers.search(conn, alice, query="aardvark zeppelin")
+    assert ref(target) in handlers.search(conn, alice, q="aardvark zeppelin")
 
 
 def test_paraphrase_ranks_the_right_note_first_with_the_real_model(
@@ -380,7 +380,7 @@ def test_paraphrase_ranks_the_right_note_first_with_the_real_model(
     right = make_atom(conn, alice, "How to bake sourdough bread with a starter.")
     make_atom(conn, alice, "Quarterly tax filing deadlines for small businesses.")
     make_atom(conn, alice, "Notes on the migration of monarch butterflies.")
-    out = handlers.search(conn, alice, query="making loaves of leavened wheat dough")
+    out = handlers.search(conn, alice, q="making loaves of leavened wheat dough")
     first = [ln for ln in out.splitlines() if ln.startswith("- ")][0]
     assert ref(right) in first
     emb._build.cache_clear()
@@ -398,17 +398,17 @@ def test_search_filters_hub_subtree_kind_and_debug(conn, make_account):
     file_under(conn, deep, sub)
     outside = make_atom(conn, alice, "pangolin outside note", title="Outside")
     dbg = make_atom(conn, alice, "pangolin debug trace", kind="debug", title="Trace")
-    scoped = handlers.search(conn, alice, query="pangolin", hub=ref(top))
+    scoped = handlers.search(conn, alice, q="pangolin", hub=ref(top))
     assert ref(deep) in scoped and ref(outside) not in scoped
-    everything = handlers.search(conn, alice, query="pangolin")
+    everything = handlers.search(conn, alice, q="pangolin")
     assert ref(dbg) not in everything and ref(outside) in everything
-    assert ref(dbg) in handlers.search(conn, alice, query="pangolin", kind="debug")
-    only_notes = handlers.search(conn, alice, query="pangolin", kind="note")
+    assert ref(dbg) in handlers.search(conn, alice, q="pangolin", t="debug")
+    only_notes = handlers.search(conn, alice, q="pangolin", t="note")
     assert ref(deep) in only_notes and ref(dbg) not in only_notes
     with pytest.raises(ReticulaError):
-        handlers.search(conn, alice, query="pangolin", hub=ref(deep))
+        handlers.search(conn, alice, q="pangolin", hub=ref(deep))
     with pytest.raises(ReticulaError):
-        handlers.search(conn, alice, query="   ")
+        handlers.search(conn, alice, q="   ")
 
 
 def test_version_history_and_hub_summary(conn, make_account):
@@ -425,7 +425,7 @@ def test_search_ranks_exact_word_above_unrelated_and_limits(conn, make_account):
     for i in range(6):
         make_atom(conn, alice, f"capybara observation number {i}", title=f"cap {i}")
     make_atom(conn, alice, "completely different subject")
-    out = handlers.search(conn, alice, query="capybara", limit=3)
+    out = handlers.search(conn, alice, q="capybara", limit=3)
     assert len([ln for ln in out.splitlines() if ln.startswith("- ")]) == 3
     assert "different subject" not in out
 

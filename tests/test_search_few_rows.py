@@ -74,7 +74,7 @@ def case(conn, make_account, monkeypatch):
         graph.link(conn, ada, ref=o["address"], to=centre["address"], rel="explains")
     supersede(conn, centre, others[6])
     supersede(conn, others[7], centre)
-    paper = mk_note(conn, ada, "abstract", kind="paper", title="A paper", ext_id=DOI)
+    paper = mk_note(conn, ada, "abstract", t="paper", title="A paper", ext_id=DOI)
     about = [
         mk_note(conn, ada, f"note {i} on it", ext_id=DOI, hub=hub["address"])
         for i in range(4)
@@ -140,7 +140,7 @@ def test_get_of_a_paper_and_of_a_note_about_it(conn, monkeypatch, case):
 def test_a_kind_of_its_own_is_checked_on_its_notes_only(conn, monkeypatch, case):
     ada, *_ = case
     asked = _asked(
-        conn, monkeypatch, lambda: handlers.search(conn, ada, query="", kind="logbook")
+        conn, monkeypatch, lambda: handlers.search(conn, ada, q="", t="logbook")
     )
     checks = [
         a for a in asked if a[0].startswith("SELECT 1 AS x FROM node n WHERE n.kind")
@@ -153,9 +153,7 @@ def test_the_member_counts_read_the_members_only(conn, monkeypatch, case):
     """A hub listing counts the members of each hub: their rows, not every
     note the viewer may read a second time."""
     ada, *_ = case
-    asked = _asked(
-        conn, monkeypatch, lambda: handlers.search(conn, ada, query="", kind="hub")
-    )
+    asked = _asked(conn, monkeypatch, lambda: handlers.search(conn, ada, q="", t="hub"))
     counts = [a for a in asked if "count(DISTINCT n.id) FILTER" in a[0]]
     assert len(counts) == 1
     members = NOTES + 9 + 4  # the logs, centre and others, the notes on the paper

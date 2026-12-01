@@ -28,7 +28,7 @@ def test_the_short_id_is_the_one_search_and_get_print(conn, make_account):
     note = addr(out)
     sid = out.split()[2]
     assert search.get(conn, z, ref=sid).splitlines()[0].startswith(sid)
-    found = search.search(conn, z, query="kestrels")
+    found = search.search(conn, z, q="kestrels")
     assert any(ln.lstrip("- ").startswith(sid) for ln in found.splitlines()), found
     assert sid == note[-8:]
 
@@ -42,7 +42,7 @@ def test_an_untitled_note_is_named_by_its_first_line(conn, make_account):
 
 def test_a_hub_reply_names_the_new_hub(conn, make_account):
     z = make_account()
-    out = handlers.put(conn, z, text="", kind="hub", title="Garden")
+    out = handlers.put(conn, z, text="", t="hub", title="Garden")
     hub = addr(out)
     assert out.startswith(f"saved hub {named(hub, 'Garden')}")
 

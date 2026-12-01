@@ -866,7 +866,7 @@ def test_the_word_on_the_line_of_somebody_elses_hub(conn, make_account, build, w
 def test_the_hub_listing_carries_the_same_add_or_read(conn, make_account, build, word):
     v, o = make_account(), make_account()
     build(conn, v, o)
-    rows = search.search(conn, v, query="", kind="hub")
+    rows = search.search(conn, v, q="", t="hub")
     ln = line_for(rows, "Hx")
     first = word.split()[0]
     other = "read" if first == "add" else "add"

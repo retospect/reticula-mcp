@@ -54,7 +54,7 @@ def test_nothing_at_the_cut_shows_the_nearest_under_their_own_line(
     ada = make_account(handle="ada")
     for i in range(5):
         mk_note(conn, ada, f"kiln firing log {i}", title=f"Firing {i}")
-    out = handlers.search(conn, ada, query="glowing coastal tower")
+    out = handlers.search(conn, ada, q="glowing coastal tower")
     rows, weak = parts(out)
     assert out.startswith('search "glowing coastal tower": no results.')
     assert rows == [] and len(weak) == find.WEAK_SHOWN
@@ -67,7 +67,7 @@ def test_a_match_by_meaning_shows_no_weak_rows(conn, make_account, model):
     ada = make_account(handle="ada")
     for i in range(8):  # more than the limit: some matches are not shown
         mk_note(conn, ada, f"kiln firing log {i}", title=f"Firing {i}")
-    out = handlers.search(conn, ada, query="kiln firing", limit=3)
+    out = handlers.search(conn, ada, q="kiln firing", limit=3)
     assert handlers.WEAK not in out
     assert find.hybrid_search(conn, ada, "kiln firing", limit=3).weak == []
 
@@ -79,7 +79,7 @@ def test_a_keyword_hit_does_not_hide_them(conn, make_account, model, monkeypatch
     hit = mk_note(conn, ada, "the gateway reboots", title="Gateway")
     for i in range(4):
         mk_note(conn, ada, f"kiln firing log {i}", title=f"Firing {i}")
-    out = handlers.search(conn, ada, query="gateway")
+    out = handlers.search(conn, ada, q="gateway")
     rows, weak = parts(out)
     assert [r[2:10] for r in rows] == [ref(hit)]
     assert 0 < len(weak) <= find.WEAK_SHOWN
@@ -90,7 +90,7 @@ def test_the_hash_embedder_shows_none(conn, make_account, monkeypatch):
     use_hash_embedder(monkeypatch)
     ada = make_account(handle="ada")
     mk_note(conn, ada, "kiln firing log", title="Firing")
-    out = handlers.search(conn, ada, query="glowing coastal tower")
+    out = handlers.search(conn, ada, q="glowing coastal tower")
     assert handlers.WEAK not in out and ": no results." in out
 
 
@@ -101,7 +101,7 @@ def test_only_readable_notes_and_others_without_their_text(conn, make_account, m
     mine = mk_note(conn, ada, "my kiln note", title="Mine")
     his = mk_note(conn, ben, "his kiln note with words", title="His", hub=hub)
     hidden = mk_note(conn, cleo, "cleo's private kiln note", title="Hidden")
-    out = handlers.search(conn, ada, query="glowing coastal tower")
+    out = handlers.search(conn, ada, q="glowing coastal tower")
     _rows, weak = parts(out)
     shown = [w[2:10] for w in weak]
     assert ref(hidden) not in out

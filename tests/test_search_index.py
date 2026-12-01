@@ -55,7 +55,7 @@ def test_dropping_and_rebuilding_the_index_changes_no_shared_data(conn, make_acc
     for i, word in enumerate(["tulip", "orchid", "fern"]):
         n = make_atom(conn, alice, f"notes on the {word}", title=word)
         file_under(conn, n, hub)
-    before = handlers.search(conn, alice, query="orchid")
+    before = handlers.search(conn, alice, q="orchid")
     assert vec_count(conn) == 4  # lazily embedded by the search above
     shared = checksums(conn)
 
@@ -66,7 +66,7 @@ def test_dropping_and_rebuilding_the_index_changes_no_shared_data(conn, make_acc
     assert vec_count(conn) == 0
 
     assert checksums(conn) == shared
-    assert handlers.search(conn, alice, query="orchid") == before  # works again
+    assert handlers.search(conn, alice, q="orchid") == before  # works again
     assert vec_count(conn) == 4
     assert checksums(conn) == shared
 
@@ -142,7 +142,7 @@ def test_search_survives_a_broken_embedder(conn, make_account, monkeypatch):
     from reticula_mcp.search import find
 
     monkeypatch.setattr(find, "get_embedder", lambda settings: Broken())
-    out = handlers.search(conn, alice, query="marmot")
+    out = handlers.search(conn, alice, q="marmot")
     assert render.short_ref(n["address"]) in out
 
 
@@ -155,7 +155,7 @@ def test_vectors_of_other_models_never_meet_the_distance_operator(conn, make_acc
         " VALUES (%s, 'other-3', 3, '[1,2,3]', 'x')",
         (n["id"],),
     )
-    assert render.short_ref(n["address"]) in handlers.search(conn, alice, query="lemur")
+    assert render.short_ref(n["address"]) in handlers.search(conn, alice, q="lemur")
 
 
 def test_reindex_cli_rebuilds_without_touching_shared_tables(

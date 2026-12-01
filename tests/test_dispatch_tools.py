@@ -114,12 +114,12 @@ def test_the_search_is_the_handlers_search_with_short_names(conn, make_account):
     # notes answers alone, as before the plugin shipped skills
     everything = call(conn, me, "search", q="the vet")
     assert "Vet hub" in everything and "[reticula]" not in everything
-    assert everything == search_handlers.search(conn, me, query="the vet")
+    assert everything == search_handlers.search(conn, me, q="the vet")
     # where one fits (two words of it), it is named after the notes
     both = call(conn, me, "search", q="share a hub")
     assert both == (
         "[reticula]\n"
-        + search_handlers.search(conn, me, query="share a hub")
+        + search_handlers.search(conn, me, q="share a hub")
         + "\n\n[skill]\n"
         "How-to guides that fit what you asked for (read one with"
         ' get {"path": "skill/get", "name": "<name>"}):\n'
@@ -129,9 +129,9 @@ def test_the_search_is_the_handlers_search_with_short_names(conn, make_account):
     assert "Vet hub" in both
     only_hubs = call(conn, me, "search", t="hub", q="")
     assert "Dogs" in only_hubs and "Vet hub" not in only_hubs
-    assert only_hubs == search_handlers.search(conn, me, query="", kind="hub")
+    assert only_hubs == search_handlers.search(conn, me, q="", t="hub")
     inside = call(conn, me, "search", q="", hub=hub)
-    assert inside == search_handlers.search(conn, me, query="", hub=hub)
+    assert inside == search_handlers.search(conn, me, q="", hub=hub)
     listed = call(conn, me, "get", path="skill/list").splitlines()
     assert [line.split(" ")[1] for line in listed[:-1]] == list(REGISTRY.skills)
     assert len(listed) == 7

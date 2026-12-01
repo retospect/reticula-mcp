@@ -46,7 +46,7 @@ def sees_nothing_of(conn, who, hub: str, note: str, words: str) -> None:
     out = content.start(conn, who)
     assert "Secret garden" not in out
     assert hub not in readable(conn, who) and note not in readable(conn, who)
-    found = search.search(conn, who, query=words)
+    found = search.search(conn, who, q=words)
     assert short(note) not in found and "Secret garden" not in found
     with pytest.raises(ReticulaError) as exc:
         search.get(conn, who, ref=note)

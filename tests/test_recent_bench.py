@@ -132,7 +132,7 @@ def load(conn: Conn, who: Account, hub_node_id: int, count: int) -> None:
 
 
 def hub_id(conn: Conn, owner: Account, title: str) -> int:
-    made = addr(graph.put(conn, owner, text=title, kind="hub", title=title))
+    made = addr(graph.put(conn, owner, text=title, t="hub", title=title))
     return int(node(conn, made)["id"])
 
 
@@ -301,11 +301,9 @@ def test_cost(fresh_db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
             return len(recent.news(c, me, since=since).counts)
 
         week: dict[str, Call] = {
-            'search(query="", since="7d")': lambda c: search(
-                c, me, query="", since="7d"
-            ),
+            'search(query="", since="7d")': lambda c: search(c, me, q="", since="7d"),
             'search(query="", since="7d", hub=<shared hub>)': lambda c: search(
-                c, me, query="", since="7d", hub=shared_hub["address"]
+                c, me, q="", since="7d", hub=shared_hub["address"]
             ),
             "recent.news(7 days): the block's reads, and the hubs start has": news,
         }
@@ -324,10 +322,10 @@ def test_cost(fresh_db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
             conn,
             {
                 'search(query="", since="365d")': lambda c: search(
-                    c, me, query="", since="365d"
+                    c, me, q="", since="365d"
                 ),
                 'search(query="", kind="note") [the listing today]': lambda c: search(
-                    c, me, query="", kind="note"
+                    c, me, q="", t="note"
                 ),
             },
         )

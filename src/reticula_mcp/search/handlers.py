@@ -1,4 +1,4 @@
-"""Tool handlers: search, get. OWNED BY the search lane.
+"""The search, and the action get. OWNED BY the search lane.
 
 ``search`` is the one hybrid search (see ``find.py``); without words, and with
 a kind or a hub to look in, it lists what is there. ``get`` is the fisheye read
@@ -8,6 +8,8 @@ a kind or a hub to look in, it lists what is there. ``get`` is the fisheye read
 from __future__ import annotations
 
 import re
+
+from mcp_dispatch import GET, action, searches
 
 from reticula_mcp import handle_words
 from reticula_mcp.accounts import Account
@@ -233,20 +235,45 @@ def _weak_lines(conn: Conn, viewer: Account, ids: list[int]) -> list[str]:
     return [WEAK, *_result_lines(conn, viewer, own + others, bare=frozenset(others))]
 
 
+@searches()
 def search(
     conn: Conn,
     viewer: Account,
     *,
-    query: str,
+    q: str,
     hub: str | None = None,
-    kind: str | None = None,
+    t: str | None = None,
     limit: int = 10,
     include_superseded: bool = False,
     since: str | None = None,
 ) -> str:
+    """Search every note and hub you may read, in one ranked list.
+
+    Notes, hubs, papers and instructions, matched by keyword and by
+    meaning. Search before answering from memory and before writing.
+
+    Args:
+        q: What to look for, in plain words, e.g. "labrador exercise".
+            Leave it empty together with `t` or `hub` to list what is there.
+        hub: Only inside this hub and the hubs under it, e.g. "9ab6128c".
+        t: Only this kind: note, hub, paper, instruction, debug or person,
+            e.g. "hub". Left out: every kind in one list.
+        limit: Maximum results, e.g. 5.
+        include_superseded: Also return notes that a newer note replaced, e.g. true.
+        since: Only what was written or changed since then: "7d", "36h", "2w"
+            or a date, e.g. "2026-11-20".
+
+    Returns:
+        One line per result: a short excerpt, the kind, the hub and an id
+        for `reticula/get`.
+
+    Example:
+        search {"q": "labrador exercise", "limit": 5}
+    """
+    kind = t
     # the query is cleaned instead (clean_query drops what cannot be printed)
     refuse_unstorable(hub=hub, kind=kind, since=since)
-    q = clean_query(query)
+    q = clean_query(q)
     if len(q) > MAX_QUERY:
         raise ReticulaError(
             BAD_INPUT,
@@ -366,15 +393,33 @@ def search(
     return "\n".join(lines)
 
 
+@action(GET)
 def get(
     conn: Conn,
     viewer: Account,
     *,
     ref: str,
     history: bool = False,
-    depth: int = 1,
+    hops: int = 1,
 ) -> str:
     # bounded before it is split: ten full addresses take about 700 characters
+    """Read a note or hub, with its surroundings.
+
+    A note shows its text, tags, hubs and links; a hub shows its newest
+    members first. A deleted note answers with its id only.
+
+    Args:
+        ref: The note or hub: its id or the last 6+ characters of it,
+            e.g. "3f9a2c". Up to 10, separated by spaces.
+        history: Also show earlier versions and replaced notes, e.g. true.
+        hops: How many link steps around the note to show, e.g. 2.
+
+    Returns:
+        The note or hub as text, with the ids of what it links to.
+
+    Example:
+        get {"path": "reticula/get", "ref": "3f9a2c"}
+    """
     if len(ref) > MAX_REF_CHARS:
         raise ReticulaError(
             BAD_INPUT,
@@ -384,7 +429,7 @@ def get(
     refuse_unstorable(ref=ref)
     refs = split_refs(ref)
     if len(refs) <= 1:
-        return _read_one(conn, viewer, ref, history=history, depth=depth)
+        return _read_one(conn, viewer, ref, history=history, depth=hops)
     if len(refs) > MAX_REFS:
         raise ReticulaError(
             BAD_INPUT,
@@ -394,7 +439,7 @@ def get(
     answers = []
     for n, one in enumerate(refs, 1):
         try:
-            text = _read_one(conn, viewer, one, history=history, depth=depth)
+            text = _read_one(conn, viewer, one, history=history, depth=hops)
         except ReticulaError as exc:  # this ref fails; the others still answer
             text = exc.render()
         answers.append(f"--- {n} of {len(refs)}: {one} ---\n{text}")

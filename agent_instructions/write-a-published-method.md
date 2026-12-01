@@ -1,6 +1,6 @@
 # Write a published method
 
-For an assistant that writes or changes an action of a Reticula plugin: a tagged method that the tools expose, its docstring and its skills.
+For an assistant that writes or changes an action of a Reticula plugin: a tagged function or method that the tools expose, its docstring and its skills.
 
 Reticula's five tools are those of the library `mcp-dispatch`. Read its guide first; it says how a plugin, an action, its docstring, the search and a skill are written:
 
@@ -18,7 +18,9 @@ What follows is what Reticula adds to that guide.
 
 ## What an action gets as `call`
 
-`def name(self, call: Call, *, <arguments>) -> str` with `Call` from `reticula_mcp.host`: `call.conn` is a psycopg connection inside the one transaction of the call, `call.viewer` the `Account` that is calling. Never commit or roll back: the server owns the transaction. To refuse a call, raise `ReticulaError(code, message, hint)` (`reticula_mcp.errors`) or the library's `DispatchError`; both reach the assistant as `[error:Code] message` with a `hint:` line.
+What stands before the `*` of an action is handed over by Reticula, by its name: `call` is the `Call` of `reticula_mcp.host`, `conn` its psycopg connection inside the one transaction of the call, `viewer` the `Account` that is calling. An action lists what it needs: `def name(conn, viewer, *, <arguments>) -> str` as the shipped handlers do, or `def name(self, call: Call, *, <arguments>) -> str` as a method of a plugin class. A test calls it with just that: `name(conn, me, text="...")`. The library's guide does not say this yet.
+
+The actions of the shipped plugin are the lanes' handlers themselves, tagged where they are defined (`content/handlers.py`, `graph/handlers.py`, `search/handlers.py`); the plugin class names those modules. A docstring there is the help an assistant reads: internal notes are comments. Never commit or roll back: the server owns the transaction. To refuse a call, raise `ReticulaError(code, message, hint)` (`reticula_mcp.errors`) or the library's `DispatchError`; both reach the assistant as `[error:Code] message` with a `hint:` line.
 
 ## The entry point
 

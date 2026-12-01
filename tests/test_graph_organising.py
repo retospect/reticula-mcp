@@ -96,11 +96,11 @@ def test_non_author_filing_confers_no_access_through_any_route(conn, make_accoun
         assert code_of(search_handlers.get, conn, d, ref=ref) == "NotFound"
     page = search_handlers.get(conn, d, ref=mine)
     assert "zebrafish" not in page and secret not in page and secret[-8:] not in page
-    page = search_handlers.get(conn, d, ref=mine, history=True, depth=3)
+    page = search_handlers.get(conn, d, ref=mine, history=True, hops=3)
     assert "zebrafish" not in page and secret not in page
     # search, with and without the hub scope
     for hub in (None, mine):
-        found = search_handlers.search(conn, d, query="zebrafish", hub=hub)
+        found = search_handlers.search(conn, d, q="zebrafish", hub=hub)
         assert "no results" in found and secret not in found
     # start does not count it
     start_d = content_handlers.start(conn, d)

@@ -51,7 +51,7 @@ def test_debug_note_lands_in_the_instance_debug_hub(conn, make_account):
     api.create_atom(
         conn, bob, kind="hub", text="fake", title="Fake", tags=["slug:hub-debug"]
     )
-    out = handlers.put(conn, alice, text="it broke", kind="debug", model="some-model")
+    out = handlers.put(conn, alice, text="it broke", t="debug", model="some-model")
     note = addr(out)
     assert out.startswith(
         f'saved debug note {note[-8:]} "it broke" ({note}) (filed for the operator;'
@@ -73,7 +73,7 @@ def test_debug_note_lands_in_the_instance_debug_hub(conn, make_account):
 
 def test_debug_note_without_a_debug_hub_stays_unfiled(conn, make_account):
     alice = make_account()
-    out = handlers.put(conn, alice, text="no hub yet", kind="debug")
+    out = handlers.put(conn, alice, text="no hub yet", t="debug")
     assert "unfiled" in out
     assert (
         conn.execute(

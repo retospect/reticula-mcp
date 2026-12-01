@@ -35,7 +35,7 @@ def ref(address: str) -> str:
 
 def paper(conn, who, hub=None, title="The Paper"):
     out = graph.put(
-        conn, who, kind="paper", title=title, text="abstract", ext_id=DOI, hub=hub
+        conn, who, t="paper", title=title, text="abstract", ext_id=DOI, hub=hub
     )
     return out
 
@@ -64,12 +64,12 @@ def test_ok_private_note_in_shared_hub_not_found_by_identifier(conn, make_accoun
     )
     pub = mk_note(conn, a, "public text", hub=hub, ext_id=DOI, anchor="PUBANCHOR")
     for q in (DOI, "doi:" + DOI.upper(), f"https://doi.org/{DOI}"):
-        out = handlers.search(conn, b, query=q)
+        out = handlers.search(conn, b, q=q)
         assert "PRIV" not in out and "privtag" not in out
         assert ref(pub) in out
-    out = handlers.search(conn, b, query="", hub=hub)
+    out = handlers.search(conn, b, q="", hub=hub)
     assert "PRIV" not in out and "1 of 1" in out
-    out = handlers.search(conn, b, query="", kind="note")
+    out = handlers.search(conn, b, q="", t="note")
     assert "PRIV" not in out and "1 of 1" in out
     from tests.graph_support import addr
 
@@ -83,16 +83,16 @@ def test_ok_revoked_grant_ends_identifier_and_listing(conn, make_account):
     hub = mk_hub(conn, a, "h")
     share(conn, a, hub, b, "read")
     n = mk_note(conn, a, "SECRETBODY here", hub=hub, ext_id=DOI, anchor="ANCH")
-    assert "SECRETBODY" in handlers.search(conn, b, query=DOI)
+    assert "SECRETBODY" in handlers.search(conn, b, q=DOI)
     graph.share(conn, a, hub=hub, person=f"@{b.handle}", mode="none")
     for out in (
-        handlers.search(conn, b, query=DOI),
-        handlers.search(conn, b, query="", kind="note"),
-        handlers.search(conn, b, query="SECRETBODY"),
+        handlers.search(conn, b, q=DOI),
+        handlers.search(conn, b, q="", t="note"),
+        handlers.search(conn, b, q="SECRETBODY"),
     ):
         assert "SECRETBODY here" not in out and ref(n) not in out and "ANCH" not in out
     with pytest.raises(ReticulaError):
-        handlers.search(conn, b, query="", hub=hub)
+        handlers.search(conn, b, q="", hub=hub)
 
 
 def test_ok_deleted_note_shows_nothing(conn, make_account):
@@ -105,12 +105,10 @@ def test_ok_deleted_note_shows_nothing(conn, make_account):
     delete_now(conn, a, n)
     for viewer in (a, b):
         for out in (
-            handlers.search(conn, viewer, query=DOI),
-            handlers.search(conn, viewer, query="", kind="note"),
-            handlers.search(conn, viewer, query="DELTITLE"),
-            handlers.search(
-                conn, viewer, query="", kind="note", include_superseded=True
-            ),
+            handlers.search(conn, viewer, q=DOI),
+            handlers.search(conn, viewer, q="", t="note"),
+            handlers.search(conn, viewer, q="DELTITLE"),
+            handlers.search(conn, viewer, q="", t="note", include_superseded=True),
         ):
             assert '"DELETEDBODY' not in out and "DELANCH" not in out
             assert 'DELTITLE"' not in out.replace('search "DELTITLE"', "")
@@ -120,11 +118,11 @@ def test_ok_stranger_learns_nothing_of_unshared_paper_and_notes(conn, make_accou
     a, c = make_account(), make_account()
     paper(conn, a, title="UNSHAREDPAPER")
     mk_note(conn, a, "UNSHAREDBODY", ext_id=DOI, anchor="UA")
-    out = handlers.search(conn, c, query=DOI)
+    out = handlers.search(conn, c, q=DOI)
     assert "no results" in out
-    out = handlers.search(conn, c, query="", kind="paper")
+    out = handlers.search(conn, c, q="", t="paper")
     assert "nothing that you can read" in out
-    out = handlers.search(conn, c, query="", kind="note")
+    out = handlers.search(conn, c, q="", t="note")
     assert "nothing that you can read" in out
 
 
@@ -165,9 +163,9 @@ def test_ok_hub_listing_for_others(conn, make_account):
     share(conn, a, hub, rd, "read")
     mk_note(conn, a, "n1", hub=hub, private=True)
     mk_note(conn, a, "n2", hub=hub)
-    out = handlers.search(conn, rd, query="", kind="hub")
+    out = handlers.search(conn, rd, q="", t="hub")
     assert "1 note" in out and "2 note" not in out
-    out = handlers.search(conn, c, query="", kind="hub")
+    out = handlers.search(conn, c, q="", t="hub")
     assert "nothing that you can read" in out
 
 
@@ -207,9 +205,9 @@ def test_ok_everything_a_person_wrote_is_one_quoted_line(conn, make_account, bad
     for address, title in ((n, "T " + bad), (addr(p), "P " + bad)):
         conn.execute("UPDATE node SET title = %s WHERE address = %s", (title, address))
     outs = [
-        handlers.search(conn, b, query=DOI),
-        handlers.search(conn, b, query="", hub=hub),
-        handlers.search(conn, b, query="", kind="note"),
+        handlers.search(conn, b, q=DOI),
+        handlers.search(conn, b, q="", hub=hub),
+        handlers.search(conn, b, q="", t="note"),
         handlers.get(conn, b, ref=n),
         handlers.get(conn, b, ref=addr(p)),
     ]
@@ -253,10 +251,10 @@ def test_ok_everything_a_person_wrote_is_one_quoted_line(conn, make_account, bad
 def test_ok_odd_queries_do_not_break_sql(conn, make_account, q):
     a = make_account()
     mk_note(conn, a, "something", title="t")
-    handlers.search(conn, a, query=q)
+    handlers.search(conn, a, q=q)
     for kind in ("%s", "%(viewer)s", "x' or 1=1 --", "note"):
         try:
-            handlers.search(conn, a, query=q, kind=kind)
+            handlers.search(conn, a, q=q, t=kind)
         except ReticulaError:
             pass
 
@@ -278,9 +276,9 @@ def test_ok_members_private_edited_and_withdrawn_notes_stay_out(conn, make_accou
     outs = [
         handlers.get(conn, o, ref=p),
         handlers.get(conn, o, ref=p, history=True),
-        handlers.search(conn, o, query=DOI),
-        handlers.search(conn, o, query="", kind="note", include_superseded=True),
-        handlers.search(conn, o, query="", hub=hub, include_superseded=True),
+        handlers.search(conn, o, q=DOI),
+        handlers.search(conn, o, q="", t="note", include_superseded=True),
+        handlers.search(conn, o, q="", hub=hub, include_superseded=True),
     ]
     for out in outs:
         for leak in (
@@ -303,13 +301,13 @@ def test_ok_members_private_edited_and_withdrawn_notes_stay_out(conn, make_accou
 
 def test_ok_debug_and_instruction_kinds_do_not_cross_accounts(conn, make_account):
     a, c = make_account(), make_account()
-    graph.put(conn, a, kind="debug", text="DEBUGSECRET a called x", ext_id=DOI)
-    mk_note(conn, a, "INSTRSECRET", kind="instruction", title="TITLEI")
+    graph.put(conn, a, t="debug", text="DEBUGSECRET a called x", ext_id=DOI)
+    mk_note(conn, a, "INSTRSECRET", t="instruction", title="TITLEI")
     for kind in ("debug", "instruction", "note", "hub", "paper"):
-        out = handlers.search(conn, c, query="", kind=kind)
+        out = handlers.search(conn, c, q="", t=kind)
         assert "SECRET" not in out and "TITLEI" not in out
-    assert "DEBUGSECRET" in handlers.search(conn, a, query="", kind="debug")
-    out = handlers.search(conn, c, query=DOI, kind="debug")
+    assert "DEBUGSECRET" in handlers.search(conn, a, q="", t="debug")
+    out = handlers.search(conn, c, q=DOI, t="debug")
     assert "SECRET" not in out
 
 
@@ -328,8 +326,8 @@ def test_ok_correction_of_unreadable_note_not_exposed(conn, make_account):
         handlers.get(conn, a, ref=n),
         handlers.get(conn, a, ref=n, history=True),
         handlers.get(conn, a, ref=m),
-        handlers.search(conn, a, query=DOI),
-        handlers.search(conn, a, query="", hub=h1, include_superseded=True),
+        handlers.search(conn, a, q=DOI),
+        handlers.search(conn, a, q="", hub=h1, include_superseded=True),
     ):
         assert m2 not in out and ref(m2) not in out and "SECRETC" not in out
         assert "C-SECRET" not in out
@@ -391,7 +389,7 @@ def test_ok_fuzzed_queries_never_raise_or_stall(conn, make_account):
     assert all(sum(p in q for q in queries) >= 3 for p in pieces)
     variants: tuple[dict[str, Any], ...] = (
         {},
-        {"kind": "note"},
+        {"t": "note"},
         {"hub": hub},
         {"include_superseded": True},
     )
@@ -400,7 +398,7 @@ def test_ok_fuzzed_queries_never_raise_or_stall(conn, make_account):
         for kw in variants:
             started = time.perf_counter()
             try:
-                handlers.search(conn, a, query=q, **kw)
+                handlers.search(conn, a, q=q, **kw)
             except ReticulaError:
                 pass
             took = time.perf_counter() - started
@@ -408,8 +406,8 @@ def test_ok_fuzzed_queries_never_raise_or_stall(conn, make_account):
     # each call on its own: a slow machine slows the whole run, not one call
     assert worst[0] < 5, f"{worst[0]:.1f} s for query={worst[1]!r} {worst[2]}"
     for limit in (0, -5, 10**30):
-        handlers.search(conn, a, query="", kind="note", limit=limit)
-        handlers.search(conn, a, query="kiln", limit=limit)
+        handlers.search(conn, a, q="", t="note", limit=limit)
+        handlers.search(conn, a, q="kiln", limit=limit)
 
 
 # ------------------------------------------- access list of a personal sub-hub

@@ -224,33 +224,62 @@ def test_no_text_of_the_server_names_a_call_in_the_old_form():
     assert found == []
 
 
-# An action is a thin wrapper over the handler of its name: the same
-# arguments in the same order with the same defaults, but for the three that
-# are written short.
+# An action is the handler itself, tagged where it is defined: the function
+# the scenario tests call is the function the dispatcher runs.
 SHORT = {"query": "q", "kind": "t", "depth": "hops"}
-WRAPPED = {
-    "start": content_handlers.start, "search": search_handlers.search,
+HANDLERS = {
+    "start": content_handlers.start, "profile": content_handlers.profile,
+    "rename": content_handlers.rename, "search": search_handlers.search,
     "get": search_handlers.get, "put": graph_handlers.put,
     "edit": graph_handlers.edit, "link": graph_handlers.link,
     "delete": graph_handlers.delete, "share": graph_handlers.share,
+    "access": graph_handlers.access,
 }  # fmt: skip
 
 
-@pytest.mark.parametrize("name", WRAPPED)
-def test_an_action_takes_the_arguments_of_the_handler_of_its_name(name):
+@pytest.mark.parametrize("name", HANDLERS)
+def test_an_action_is_the_handler_of_its_name_and_no_wrapper(name):
     package = REGISTRY.packages["reticula"]
     action = package.search if name == "search" else package.actions[name]
-    assert action is not None
-    declared = list(inspect.signature(WRAPPED[name]).parameters.values())
-    assert [p.name for p in declared[:2]] == ["conn", "viewer"], name
-    rest = declared[2:]
-    assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in rest), name
-    assert [p.name for p in action.params] == [SHORT.get(p.name, p.name) for p in rest]
-    for ours, theirs in zip(action.params, rest, strict=True):
-        if theirs.default is inspect.Parameter.empty:
-            assert ours.required, ours.name
-        else:
-            assert ours.default == theirs.default, ours.name
+    assert action is not None and action.fn is HANDLERS[name]
+    # the host hands it the connection and the viewer, by those names
+    assert action.hands == ("conn", "viewer")
+
+
+def test_every_published_method_is_a_handler_of_a_lane():
+    package = REGISTRY.packages["reticula"]
+    assert sorted([*package.actions, "search"]) == sorted(HANDLERS)
+    assert Reticula.modules == (content_handlers, graph_handlers, search_handlers)
+    # the class defines no action of its own: nothing wraps a handler
+    assert not [n for n, m in vars(Reticula).items() if callable(m)]
+
+
+def test_every_call_that_is_shown_to_an_assistant_runs(conn, make_account, monkeypatch):
+    # The example of each action and each call a guide names, run once as an
+    # account, each in a part of the transaction that is rolled back. A call
+    # that its action refuses (a blank such as "<hub>" names nothing) has
+    # reached the handler, which is what is asked: a handler that asks the
+    # host for a thing it does not hand over, or raises, is named here.
+    from contextlib import contextmanager
+
+    from reticula_mcp.errors import ReticulaError
+    from tests.search_support import use_hash_embedder
+
+    use_hash_embedder(monkeypatch)
+    me = make_account()
+
+    @contextmanager
+    def one():
+        with conn.transaction(force_rollback=True):
+            yield host.Call(conn, me)
+
+    dispatch = host.dispatch()
+    shown = check.shown_calls(dispatch.registry)
+    assert len(shown) > 30
+    assert {where for where, _, _ in shown} >= {
+        f"reticula/{name}" for name in HANDLERS if name != "search"
+    }
+    assert check.run_problems(dispatch, one, refusals=(ReticulaError,)) == []
 
 
 def test_the_short_names_are_the_only_names():

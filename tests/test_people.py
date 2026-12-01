@@ -26,7 +26,7 @@ LINE = re.compile(
 
 
 def find(conn, viewer, query="", **kwargs) -> str:
-    return search.search(conn, viewer, query=query, kind="person", **kwargs)
+    return search.search(conn, viewer, q=query, t="person", **kwargs)
 
 
 def handles(text: str) -> list[str]:
@@ -262,15 +262,13 @@ def test_person_with_hub_since_or_include_superseded_is_bad_input(conn, make_acc
 
 def test_the_kind_is_read_like_the_other_kinds(conn, make_account):
     viewer = make_account(handle="kindy")
-    out = search.search(conn, viewer, query="kindy", kind=" Person ")
+    out = search.search(conn, viewer, q="kindy", t=" Person ")
     assert handles(out) == ["kindy"]
 
 
 def test_other_kinds_are_not_affected(conn, make_account):
     viewer = make_account()
-    assert err(search.search, conn, viewer, query="x", kind="people").code == (
-        "BadInput"
-    )
+    assert err(search.search, conn, viewer, q="x", t="people").code == ("BadInput")
 
 
 # --- the setting (reticula_mcp.settings) ---------------------------------------
@@ -314,7 +312,7 @@ def test_profile_lists_the_setting_with_its_wording(conn, make_account):
 
 def test_the_same_handle_alone_keeps_its_answer(conn, make_account):
     z = make_account(handle="same-h")
-    assert content.profile(conn, z, handle="same-h") == (
+    assert content.rename(conn, z, handle="same-h") == (
         "Handle is already @same-h. Nothing changed."
     )
 

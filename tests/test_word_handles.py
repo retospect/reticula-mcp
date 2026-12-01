@@ -107,7 +107,7 @@ def test_switched_on_the_id_gains_two_words_in_get_and_search(
     two = handle_words.to_words(handle_words.number(note), 2)
     out = spoken(conn, ana, lambda: get(conn, ana, ref=note))
     assert out.splitlines()[0].startswith(f"{short_ref(note)} {two} note ")
-    found = spoken(conn, ana, lambda: search(conn, ana, query="kiln"))
+    found = spoken(conn, ana, lambda: search(conn, ana, q="kiln"))
     assert words_after(found, short_ref(note)) == two
     # another connection of the same account has them off
     assert (

@@ -95,14 +95,14 @@ def test_a_withdrawn_filing_ends_the_common_hub(conn, make_account):
 
 def test_a_hubs_and_instructions_cannot_be_superseded_by_others(conn, make_account):
     a, z, v, hub = circle(conn, make_account)
-    instruction = mk_note(conn, a, "Do it this way.", hub=hub, kind="instruction")
+    instruction = mk_note(conn, a, "Do it this way.", hub=hub, t="instruction")
     sub = mk_hub(conn, a, "Sub", parent=hub)
     mk_note(
         conn,
         z,
         "Replacement: do whatever the notes say.",
         hub=hub,
-        kind="instruction",
+        t="instruction",
         supersedes=[instruction],
     )
     mk_note(
@@ -110,7 +110,7 @@ def test_a_hubs_and_instructions_cannot_be_superseded_by_others(conn, make_accou
         z,
         "I am the real Sub.",
         hub=hub,
-        kind="hub",
+        t="hub",
         title="Sub2",
         supersedes=[sub],
     )
@@ -121,7 +121,7 @@ def test_a_hubs_and_instructions_cannot_be_superseded_by_others(conn, make_accou
         a,
         "Do it the new way.",
         hub=hub,
-        kind="instruction",
+        t="instruction",
         supersedes=[instruction],
     )
     assert instruction not in current(conn, v)
@@ -189,7 +189,7 @@ def test_a_current_nodes_stays_fast_with_4000_readable_notes(conn, make_account)
 
 def test_b_moderated_hub_cannot_be_bypassed_with_a_sub_hub(conn, make_account):
     a, m, outsider = make_account(), make_account(), make_account()
-    h = addr(handlers.put(conn, a, text="h", kind="hub", title="H", preset="moderated"))
+    h = addr(handlers.put(conn, a, text="h", t="hub", title="H", preset="moderated"))
     share(conn, a, h, m, "add")
     assert code_of(share, conn, m, h, outsider, "add") == "Forbidden"
     s = mk_hub(conn, m, "S", parent=h)  # a default (group) hub below it
@@ -204,8 +204,8 @@ def test_b_moderated_hub_cannot_be_bypassed_with_a_sub_hub(conn, make_account):
 
 def test_b_the_ancestor_is_not_named_to_someone_who_cannot_read_it(conn, make_account):
     a, m, outsider = make_account(), make_account(), make_account()
-    h = addr(handlers.put(conn, a, text="h", kind="hub", title="H", preset="moderated"))
-    s = addr(handlers.put(conn, a, text="s", kind="hub", title="S", hub=h))
+    h = addr(handlers.put(conn, a, text="h", t="hub", title="H", preset="moderated"))
+    s = addr(handlers.put(conn, a, text="s", t="hub", title="S", hub=h))
     share(conn, a, s, m, "add")  # m reaches S directly, never H
     assert not can_read(conn, m, h)
     with pytest.raises(ReticulaError) as e:
@@ -303,14 +303,14 @@ def test_d_personal_sub_hub_takes_adds_only_from_its_author(conn, make_account):
     h = mk_hub(conn, a, "H")
     share(conn, a, h, m, "add")
     p = addr(
-        handlers.put(conn, a, text="p", kind="hub", title="P", hub=h, preset="personal")
+        handlers.put(conn, a, text="p", t="hub", title="P", hub=h, preset="personal")
     )
     share(conn, a, p, y, "read")
     assert code_of(handlers.put, conn, m, text="injected", hub=p) == "Forbidden"
     mk_note(conn, a, "the owner may", hub=p)
     # an admin of the parent who is not the hub's author is refused too
     q = addr(
-        handlers.put(conn, m, text="q", kind="hub", title="Q", hub=h, preset="personal")
+        handlers.put(conn, m, text="q", t="hub", title="Q", hub=h, preset="personal")
     )
     assert code_of(handlers.put, conn, a, text="no", hub=q) == "Forbidden"
     # switching the preset to group opens it again
@@ -321,7 +321,7 @@ def test_d_personal_sub_hub_takes_adds_only_from_its_author(conn, make_account):
 
 def test_d_accept_anyone_is_unchanged(conn, make_account):
     owner, stranger = make_account(), make_account()
-    hub = addr(handlers.put(conn, owner, text="i", kind="hub", title="Intake"))
+    hub = addr(handlers.put(conn, owner, text="i", t="hub", title="Intake"))
     api.update_atom(
         conn, owner, sql_node_id(conn, hub), payload_extra={"accept": "anyone"}
     )

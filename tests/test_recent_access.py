@@ -55,7 +55,7 @@ def people(
 
 
 def recent(conn: Conn, viewer: Account, limit: int = 50) -> str:
-    return search(conn, viewer, query="", since="7d", limit=limit)
+    return search(conn, viewer, q="", since="7d", limit=limit)
 
 
 def expect(
