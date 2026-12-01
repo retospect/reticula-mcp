@@ -78,6 +78,12 @@ dev = [
 host = "reticula_mcp.host:dispatch"
 call = "reticula_mcp.host:shell"
 
+# This branch runs on the library's branch `one-source` (0.3.0, not released):
+# the checkout beside this one. Before a release the library is published,
+# this table goes and the requirement above names 0.3.
+[tool.uv.sources]
+mcp-dispatch = { path = "../mcp-dispatch", editable = true }
+
 [project.urls]
 Homepage = "https://github.com/retospect/reticula-mcp"
 Repository = "https://github.com/retospect/reticula-mcp"
