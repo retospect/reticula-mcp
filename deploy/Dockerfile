@@ -9,7 +9,7 @@
 # Both targets share the runtime stage, so user, paths, entry point and health
 # probe are identical. Only the origin of the package differs.
 
-FROM python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50 AS runtime
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS runtime
 
 # The service user owns its home directory. The embedding model is not here:
 # it is built into the image under /opt/reticula/models (the `model` stages
@@ -82,7 +82,7 @@ CMD ["reticula-mcp", "serve", "--migrate"]
 
 
 # --- a wheel from the working tree (context: repository root) ----------------
-FROM python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50 AS wheel
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS wheel
 RUN pip install --no-cache-dir build==1.6.1
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
