@@ -5,7 +5,7 @@ For an assistant that writes or changes an action of a Reticula plugin: a tagged
 Reticula's five tools are those of the library `mcp-dispatch`. Read its guide first; it says how a plugin, an action, its docstring, the search and a skill are written:
 
 ```
-uv run mcp-dispatch guide
+uv run mcp-dispatch guide plugin
 ```
 
 and do not stop before the check prints `ok`:
@@ -15,6 +15,9 @@ uv run mcp-dispatch check
 ```
 
 What follows is what Reticula adds to that guide.
+
+See [the dispatch 1.0 migration](../docs/dispatch-1.md) for the differences
+between MCP batches and the operator CLI, and for the package checks.
 
 ## What an action gets as `call`
 
@@ -41,7 +44,7 @@ A reply or an error's hint that suggests a follow-up call writes it as the assis
 
 ## Skills
 
-The how-to guides of the shipped plugin are in `src/reticula_mcp/plugins/reticula/skills/`. `start` lists each by its name and its `summary` line, so a summary says when the guide is for, not what to do: a line that read "before sharing with them" was read before every share. The guide on standing memory is pointed to by the first `start` of a connection and is not listed. After a change, `uv run mcp-dispatch update` writes the index.
+The how-to guides of the shipped plugin are in `src/reticula_mcp/plugins/reticula/skills/`. `start` lists each by its name and its `summary` line, so a summary says when the guide is for, not what to do: a line that read "before sharing with them" was read before every share. The guide on standing memory is pointed to by the first `start` of a connection and is not listed. Dispatch reads the Markdown headers. After a change, refresh the index for older clients with `uv run python scripts/gen_skill_index.py`.
 
 ## Calling an action from a shell
 

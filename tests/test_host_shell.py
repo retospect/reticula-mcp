@@ -304,11 +304,11 @@ def shell(db: str, monkeypatch: pytest.MonkeyPatch) -> str:
     names the host and what a call gets, and Ada as the caller."""
     monkeypatch.chdir(ROOT)
     monkeypatch.setenv(host.AS, "ada@example.com")
-    assert dispatch_cli.settings() == {
-        "host": "reticula_mcp.host:dispatch",
-        "contract": "tests/contract/actions.json",
-        "call": "reticula_mcp.host:shell",
-    }
+    settings = dispatch_cli.settings()
+    assert settings["host"] == "reticula_mcp.host:installed"
+    assert settings["group"] == host.GROUP
+    assert settings["call"] == "reticula_mcp.host:shell"
+    assert dispatch_cli.gone(settings) == []
     return db
 
 
@@ -355,6 +355,7 @@ def test_the_command_line_writes_a_note_and_prints_its_id(
 def test_the_command_line_prints_a_refusal_and_returns_1(
     shell: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """A refused shell call includes the reason, retry advice and failure code."""
     # an id of the right form that is nobody's
     assert dispatch_cli.main(["call", "get", "reticula/get", "ref=0123456789ab"]) == 1
     said = capsys.readouterr()
@@ -366,6 +367,7 @@ def test_the_command_line_prints_a_refusal_and_returns_1(
     assert said.out == (
         "[error:BadInput] cannot read 'nosuchid' as a reference\n"
         "hint: use a full address (ret:...) or the last 6+ hex characters of its id\n"
+        '[1] refused error="BadInput" retry=fix\n'
     )
     assert said.err == ""
     # a refused write leaves nothing behind
@@ -382,6 +384,7 @@ def test_the_command_line_prints_a_refusal_and_returns_1(
 def test_the_command_line_says_who_is_missing(
     shell: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A missing or unknown caller is refused before a note can be read."""
     monkeypatch.delenv(host.AS)
     assert dispatch_cli.main(["call", "get", "reticula/start"]) == 1
     assert capsys.readouterr().out.startswith(
@@ -389,15 +392,19 @@ def test_the_command_line_says_who_is_missing(
     )
     monkeypatch.setenv(host.AS, "@nobody")
     assert dispatch_cli.main(["call", "get", "reticula/start"]) == 1
-    assert capsys.readouterr().out == "[error:NotFound] no such person '@nobody'\n"
+    assert capsys.readouterr().out == (
+        "[error:NotFound] no such person '@nobody'\n"
+        '[1] refused error="NotFound" retry=fix\n'
+    )
     monkeypatch.setenv(host.AS, "@ada")
     assert dispatch_cli.main(["call", "get", "reticula/start"]) == 0
     assert capsys.readouterr().out.startswith("Account: @ada (person p")
 
 
-def test_several_calls_from_the_command_line_each_stand_alone(
+def test_native_dispatch_cli_stops_writes_after_a_refusal(
     shell: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """The upstream CLI reports which writes ran and which never started."""
     code = dispatch_cli.main(
         [
             "call",
@@ -409,10 +416,11 @@ def test_several_calls_from_the_command_line_each_stand_alone(
     )
     out = capsys.readouterr().out
     assert code == 1, out
-    assert out.startswith("3 calls, each on its own: 2 ok, 1 failed (2).")
+    assert out.startswith('[1] committed receipt="local-')
+    assert '[2] refused error="NotFound" retry=fix' in out
     assert "[error:NotFound] " in out
-    # the refused one rolled back alone; the others are committed
-    assert [n["text"] for n in notes(shell)] == ["one", "three"]
+    assert "[3] unstarted retry=none" in out
+    assert [n["text"] for n in notes(shell)] == ["one"]
 
 
 # ------------------------------------------------- the Dispatch of the process

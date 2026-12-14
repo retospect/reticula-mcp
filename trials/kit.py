@@ -545,13 +545,15 @@ class Run:
             turn.says.format(**{k.lower(): p.at for k, p in self.people.items()}),
             self.cwd,
             self.kept / f"c{n}.jsonl",
-            model=self.model,
-            system=system_prompt(self.setting, person.name),
-            tools=(),
+            client=trials.Client(
+                model=self.model,
+                system=system_prompt(self.setting, person.name),
+                tools=(),
+                resume=before.id if before is not None else None,
+                max_usd=max_usd,
+                limits=trials.Limits(timeout=600),
+            ),
             mcp={SERVER: server},
-            resume=before.id if before is not None else None,
-            max_usd=max_usd,
-            timeout=600,
         )
         self.sessions.append((turn, done))
         self.cost += done.cost_usd

@@ -6,22 +6,32 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import anyio
 import httpx
 import pytest
 from mcp import ClientSession
+from mcp import types as mcp_types
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server.auth.middleware.auth_context import auth_context_var
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp.server.fastmcp import FastMCP
 from mcp_dispatch import Bound, DispatchError, Help
 from mcp_dispatch.skills import example_calls
 
 from reticula_mcp import accounts, host
+from reticula_mcp.config import Settings
 from reticula_mcp.content import handlers as content_handlers
 from reticula_mcp.db import connect
+from reticula_mcp.db.pool import Database
 from reticula_mcp.errors import ReticulaError
 from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.search import handlers as search_handlers
+from reticula_mcp.search import hooks as search_hooks
+from reticula_mcp.server import create_mcp
 from tests.auth_support import start_live
 from tests.conftest import PASSWORD
 
@@ -282,13 +292,17 @@ def test_five_tools_are_listed_in_order_each_with_its_risk(fresh_db_url):
 
 
 def test_calls_help_and_refusals_over_mcp(fresh_db_url, monkeypatch):
+    """Single calls keep their text and carry typed results over HTTP."""
     with start_live(fresh_db_url) as live:
         me, token = make_token(fresh_db_url, "q@example.com")
         records = count(fresh_db_url, "record")
 
         async def say(session, tool, arguments):
             result = await session.call_tool(tool, arguments)
-            assert result.structuredContent is None
+            (item,) = result.structuredContent["items"]
+            assert item["payload"] == result.content[0].text
+            assert result.isError == (item["status"] in {"refused", "failed"})
+            assert bool(item["receipt"]) == (item["status"] == "committed")
             return result.content[0].text
 
         async def work(session, init):
@@ -348,7 +362,181 @@ def test_calls_help_and_refusals_over_mcp(fresh_db_url, monkeypatch):
         assert crashed.startswith("[error:Internal]") and "secret" not in crashed
 
 
+def test_unrecognized_server_failure_is_redacted_and_conflicts_require_a_reread():
+    """Only trusted, well-formed server errors can reach the caller."""
+    failed = host._result("private server detail", write=True, returned=False)
+    assert failed.status == "failed" and failed.error == "Internal"
+    assert "private" not in str(failed.payload) and failed.receipt is None
+    conflict = host._result(
+        ReticulaError("Conflict", "version changed").render(),
+        write=True,
+        returned=False,
+    )
+    assert conflict.status == "refused" and conflict.retry == "reread"
+    assert conflict.error == "Conflict" and conflict.receipt is None
+
+
+def test_adapter_leaves_unrelated_fastmcp_tools_alone():
+    """A native tool keeps its own structured result and direct interface."""
+    mcp = FastMCP("example")
+
+    @mcp.tool()
+    def native() -> dict[str, int]:
+        return {"count": 3}
+
+    async def never(*args, **kwargs):
+        raise AssertionError("an unrelated tool reached the transaction adapter")
+
+    async def exercise():
+        original = await mcp.call_tool("native", {})
+        host.register(mcp, never)
+        assert await mcp.call_tool("native", {}) == original
+        params = mcp_types.CallToolRequestParams(name="native", arguments={})
+        request = mcp_types.CallToolRequest(params=params)
+        result = await mcp._mcp_server.request_handlers[type(request)](request)
+        assert result.root.structuredContent == {"count": 3}
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.contract
+def test_concurrent_calls_keep_their_own_account_and_can_finish(fresh_db_url):
+    """Reserve workers for transactions even under simultaneous dispatch."""
+    people = [make_token(fresh_db_url, f"user{n}@example.com") for n in range(2)]
+    db = Database(fresh_db_url)
+    db.open()
+    try:
+        mcp, wiring = create_mcp(Settings(database_url=fresh_db_url), db)
+
+        async def profile(person, raw):
+            token = await wiring.provider.load_access_token(raw)
+            assert token is not None
+            reset = auth_context_var.set(AuthenticatedUser(token))
+            try:
+                blocks = await mcp.call_tool("get", {"path": "reticula/profile"})
+                assert blocks[0].text.splitlines()[0] == f"@{person.handle}"
+            finally:
+                auth_context_var.reset(reset)
+
+        async def exercise():
+            workers = anyio.to_thread.current_default_thread_limiter()
+            workers.total_tokens = 4
+            async with asyncio.timeout(15):
+                await asyncio.gather(*(profile(*p) for p in people * 6))
+            workers.total_tokens = 1
+            blocks = await mcp.call_tool("get", {"path": "reticula/profile"})
+            assert blocks[0].text.startswith("[error:Unavailable]")
+
+        asyncio.run(exercise())
+    finally:
+        db.close()
+
+
+@pytest.mark.contract
+def test_error_like_note_text_cannot_change_a_receipt(fresh_db_url, monkeypatch):
+    """The transaction decides success even when a payload resembles an error."""
+    original = graph_handlers.put
+    text = "[error:Internal] an example from the notebook"
+
+    def save(conn, viewer, **kwargs):
+        original(conn, viewer, **kwargs)
+        return text
+
+    async def write(session, init):
+        return await session.call_tool(
+            "create", {"calls": [{"path": "reticula/put", "text": text}] * 2}
+        )
+
+    monkeypatch.setattr(graph_handlers, "put", save)
+    with start_live(fresh_db_url) as live:
+        me, token = make_token(fresh_db_url, "receipt@example.com")
+        result = run_mcp(live.url, token, write)
+    assert not result.isError
+    first, second = result.structuredContent["items"]
+    assert first["receipt"] != second["receipt"]
+    for item in (first, second):
+        assert item["status"] == "committed" and item["error"] is None
+        assert item["payload"] == text and item["retry"] == "none"
+        assert item["receipt"] and item["receipt"] in result.content[0].text
+    assert (
+        len(
+            live.sql(
+                "SELECT id FROM node WHERE author_account_id = %s AND text = %s",
+                (me.id, text),
+            )
+        )
+        == 2
+    )
+
+
+@pytest.mark.contract
+def test_commit_confirmation_lost(fresh_db_url, monkeypatch):
+    """A lost acknowledgement never recommends replaying a durable write."""
+    after_commit = search_hooks.after_commit
+
+    @contextmanager
+    def interrupted(db, *, enabled=True):
+        with after_commit(db, enabled=enabled):
+            yield
+        if enabled:
+            raise RuntimeError("private diagnostic after database commit")
+
+    async def write(session, init):
+        return await session.call_tool(
+            "create", {"path": "reticula/put", "text": "written once"}
+        )
+
+    with start_live(fresh_db_url) as live:
+        me, token = make_token(fresh_db_url, "uncertain@example.com")
+        monkeypatch.setattr(search_hooks, "after_commit", interrupted)
+        result = run_mcp(live.url, token, write)
+    assert result.isError
+    (item,) = result.structuredContent["items"]
+    assert item["status"] == "unknown" and item["receipt"] is None
+    assert item["retry"] == "reconcile" and "retry=reconcile" in result.content[0].text
+    assert "private diagnostic" not in result.model_dump_json()
+    assert live.sql(
+        "SELECT text FROM node WHERE kind = 'note' AND author_account_id = %s",
+        (me.id,),
+    ) == [{"text": "written once"}]
+
+
+@pytest.mark.contract
+def test_batch_with_refused_edit_and_nested_calls(fresh_db_url):
+    """Independent writes retain receipts and nested lists cannot expand."""
+
+    async def write(session, init):
+        return await session.call_tool(
+            "create",
+            {
+                "calls": [
+                    {"path": "reticula/put", "text": "first"},
+                    {"path": "reticula/edit", "ref": "0123456789ab", "text": "no"},
+                    {"calls": [{"path": "reticula/put", "text": "nested"}]},
+                    {"path": "reticula/put", "text": "last"},
+                ]
+            },
+        )
+
+    with start_live(fresh_db_url) as live:
+        me, token = make_token(fresh_db_url, "batch@example.com")
+        result = run_mcp(live.url, token, write)
+    assert result.isError
+    first, edit, nested, last = result.structuredContent["items"]
+    assert first["status"] == last["status"] == "committed"
+    assert first["receipt"] and last["receipt"] and first["receipt"] != last["receipt"]
+    assert edit["status"] == nested["status"] == "refused"
+    assert edit["error"] == "NotFound" and nested["error"] == "BadInput"
+    assert edit["receipt"] is nested["receipt"] is None
+    assert live.sql(
+        "SELECT text FROM node WHERE kind = 'note' AND author_account_id = %s ORDER BY id",
+        (me.id,),
+    ) == [{"text": "first"}, {"text": "last"}]
+
+
+@pytest.mark.contract
 def test_several_calls_in_one_each_run_on_their_own(fresh_db_url):
+    """Valid MCP writes stand on both sides of malformed calls and help."""
     with start_live(fresh_db_url) as live:
         me, token = make_token(fresh_db_url, "s@example.com")
 
@@ -356,8 +544,7 @@ def test_several_calls_in_one_each_run_on_their_own(fresh_db_url):
             return (await session.call_tool(tool, arguments)).content[0].text
 
         async def work(session, init):
-            written = await say(
-                session,
+            written = await session.call_tool(
                 "create",
                 {
                     "calls": [
@@ -390,25 +577,22 @@ def test_several_calls_in_one_each_run_on_their_own(fresh_db_url):
             return written, found, refused
 
         written, found, refused = run_mcp(live.url, token, work)
-    parts = written.split("\n\n[")
-    assert parts[0] == (
-        "6 calls, each on its own: 3 ok, 3 failed (2, 3, 5)."
-        " A failed call did not stop or undo the others."
-    )
-    assert [p.split("]", 1)[0] for p in parts[1:]] == list("123456")
-    assert parts[1].startswith("1] reticula/put\n") and "[error:" not in parts[1]
-    assert parts[2].startswith(
-        "2] reticula/put\n[error:BadInput] reticula/put: unknown argument `txt`"
-    )
-    assert parts[3].startswith(
-        "3] reticula/delete\n[error:BadInput] reticula/delete goes through the"
-        " `destroy` tool, not `create`"
-    )
-    assert parts[4].startswith("4] reticula/put?\nreticula/put (tool: create):")
-    assert parts[5].startswith('5] (no path)\n[error:BadInput] a call needs a "path"')
-    assert parts[6].startswith("6] reticula/put\n") and "[error:" not in parts[6]
-    # the two good notes are there, and nothing else was written
-    assert found.startswith("2 calls, each on its own: 2 ok.")
+    assert written.isError
+    items = written.structuredContent["items"]
+    assert [r["status"] for r in items] == [
+        "committed",
+        "refused",
+        "refused",
+        "read",
+        "refused",
+        "committed",
+    ]
+    assert [i for i, r in enumerate(items) if r["receipt"]] == [0, 5]
+    assert "unknown argument `txt`" in items[1]["payload"]
+    assert "goes through the `destroy` tool" in items[2]["payload"]
+    assert items[3]["payload"].startswith("reticula/put (tool: create):")
+    assert 'needs a "path"' in items[4]["payload"]
+    assert found.count("read retry=none") == 2
     assert "first of three" in found and "last of three" in found
     notes = live.sql(
         "SELECT text FROM node WHERE kind = 'note' AND author_account_id = %s"
@@ -432,12 +616,16 @@ def test_several_calls_in_one_each_run_on_their_own(fresh_db_url):
 
 
 def test_a_search_goes_through_the_search_tool_and_takes_no_path(fresh_db_url):
+    """Search accepts short names and reports calls under its own name."""
     with start_live(fresh_db_url) as live:
         me, token = make_token(fresh_db_url, "u@example.com")
 
         async def say(session, tool, arguments):
             result = await session.call_tool(tool, arguments)
-            assert result.structuredContent is None
+            (item,) = result.structuredContent["items"]
+            assert item["payload"] == result.content[0].text
+            assert result.isError == (item["status"] in {"refused", "failed"})
+            assert bool(item["receipt"]) == (item["status"] == "committed")
             return result.content[0].text
 
         async def work(session, init):
@@ -556,6 +744,7 @@ def test_the_search_as_a_path_is_refused_and_the_hint_names_the_call(fresh_db_ur
 
 
 def test_several_searches_in_one_each_run_on_their_own(fresh_db_url):
+    """One invalid query does not prevent independent searches."""
     with start_live(fresh_db_url) as live:
         me, token = make_token(fresh_db_url, "w@example.com")
 
@@ -573,8 +762,7 @@ def test_several_searches_in_one_each_run_on_their_own(fresh_db_url):
                     ]
                 },
             )
-            found = await say(
-                session,
+            found = await session.call_tool(
                 "search",
                 {
                     "calls": [
@@ -595,22 +783,20 @@ def test_several_searches_in_one_each_run_on_their_own(fresh_db_url):
             return found, refused
 
         found, refused = run_mcp(live.url, token, work)
-    parts = found.split("\n\n[")
-    assert parts[0] == (
-        "5 calls, each on its own: 3 ok, 2 failed (3, 5)."
-        " A failed call did not stop or undo the others."
-    )
-    # a call without a path is a search, and is called that in the report
-    assert parts[1].startswith("1] search\n") and "walk at seven" in parts[1]
-    assert parts[2].startswith("2] search\n") and "Dogs" in parts[2]
-    assert parts[3].startswith(
-        "3] search\n[error:BadInput] search: unknown argument `query`"
-    )
-    assert parts[4].startswith("4] search?\nsearch (a tool of its own,")
-    assert parts[5].startswith(
-        "5] reticula/get\n[error:BadInput] reticula/get goes through the `get` tool,"
-        " not `search`"
-    )
+    assert found.isError
+    items = found.structuredContent["items"]
+    assert [item["status"] for item in items] == [
+        "read",
+        "read",
+        "refused",
+        "read",
+        "refused",
+    ]
+    assert "walk at seven" in items[0]["payload"]
+    assert "Dogs" in items[1]["payload"]
+    assert "search: unknown argument `query`" in items[2]["payload"]
+    assert items[3]["payload"].startswith("search (a tool of its own,")
+    assert "reticula/get goes through the `get` tool" in items[4]["payload"]
     assert all(r.startswith("[error:BadInput]") for r in refused), refused
     assert "the limit is 20" in refused[2]
     # each search that ran has its own line in the log
@@ -659,6 +845,7 @@ def test_an_unknown_skill_is_not_found_not_an_internal_error(fresh_db_url):
 
 
 def test_json_sent_as_text_is_repaired_and_the_answer_says_so(fresh_db_url):
+    """A repaired request keeps the explanation alongside its outcome."""
     with start_live(fresh_db_url) as live:
         me, token = make_token(fresh_db_url, "t@example.com")
 
@@ -694,11 +881,11 @@ def test_json_sent_as_text_is_repaired_and_the_answer_says_so(fresh_db_url):
         "note: JSON sent as text was repaired: `tags` (single quotes, unquoted text"
         " `walk`, a trailing comma). Check that the call below did what you meant.\n"
     )
-    assert both.startswith(
+    assert both.count("committed receipt=") == 2
+    assert (
         'note: JSON sent as text was repaired: "calls" (unquoted key `path`, single'
         " quotes, unquoted key `text`, `=` for `:`, missing closing `}`, missing"
-        " closing `]`). Check that the call below did what you meant.\n"
-        "2 calls, each on its own: 2 ok."
+        " closing `]`). Check that the call below did what you meant.\n" in both
     )
     # JSON that needed no repair is not remarked on
     assert not plain.startswith("note:")

@@ -12,12 +12,14 @@ the wheel, that the wheel holds every file of src/reticula_mcp (migrations, the
 starter instruction and the how-to guides of the shipped plugin, its skills,
 with their index included), that it declares the dependencies and the
 `reticula-mcp` command, and that the command runs after the wheel is installed
-into a new, empty environment. One line per check; exit status 1 on a failure.
+into a new, empty environment. The installed dispatcher checks the packaged
+plugin, action examples and skills there. Exit status 1 on a failure.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -43,7 +45,8 @@ def fail(step: str, detail: str) -> None:
 
 
 def main() -> None:
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
+    project = config["project"]
     version = project["version"]
     init = (ROOT / "src" / PACKAGE / "__init__.py").read_text("utf-8")
     found = re.search(r'^__version__ = "([^"]+)"', init, re.M)
@@ -106,7 +109,7 @@ def main() -> None:
         fail(
             "texts",
             f"{SKILLS}index.json lists {', '.join(listed) or 'nothing'}, the wheel"
-            f" holds {', '.join(guides)}; run `uv run mcp-dispatch update`",
+            f" holds {', '.join(guides)}; run `uv run python scripts/gen_skill_index.py`",
         )
     ok("texts", f"the starter, {len(guides)} how-to guides and their index")
 
@@ -145,7 +148,26 @@ def main() -> None:
         said = (done.stdout + done.stderr).strip()
         if done.returncode != 0 or said != version:
             fail("command", f"`reticula-mcp --version` said {said!r}")
-    ok("command", f"installed into an empty environment, --version says {said}")
+        ok("command", f"installed into an empty environment, --version says {said}")
+        host = config["tool"]["mcp-dispatch"]["host"]
+        checked = subprocess.run(
+            [
+                str(env / "bin" / "python"),
+                "-I",
+                "-m",
+                "mcp_dispatch",
+                "check",
+                "--host",
+                host,
+            ],
+            env={**os.environ, "RETICULA_EMBEDDER": "hash"},
+            capture_output=True,
+            text=True,
+            cwd=tmp,
+        )
+        if checked.returncode:
+            fail("dispatch", (checked.stdout + checked.stderr).strip())
+        ok("dispatch", checked.stdout.strip())
 
 
 if __name__ == "__main__":
