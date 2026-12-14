@@ -27,9 +27,9 @@ FRONT = f"""
 <div>
 <p class="label">reticule.tech &nbsp; / &nbsp; AI memory</p>
 <h1>Switch assistants.<br>Keep the context.</h1>
-<p class="lead">Make a decision with Claude. Ask Codex why you made it.
-With Reticule, whichever assistant you’re using can find the few notes
-it needs and pick up where you left off.</p>
+<p class="lead">Reticule gives your assistants one notebook across your
+devices. Write a spec with Claude. Let Codex find it and flag open
+questions. Answer by voice on a walk.</p>
 <a class="cta-button" href="/connect">Connect an assistant &nbsp; →</a>
 <p class="small">Create your account when you first connect.</p>
 </div>
@@ -44,18 +44,19 @@ it needs and pick up where you left off.</p>
 <span>Six skills help your assistant organise, connect and update notes.</span></a></li>
 </ul>
 <section class="walk-link">
-<div><p class="label">From your desk to your phone</p>
-<h2>Take your open issues for a walk</h2></div>
-<div><p>Ask your coding assistant to keep a list of decisions it needs from you.
-Answer them on your commute. Back at your desk, pick up with the answers
-already in your project notebook.</p>
-<a href="/results#walk">Try the three prompts →</a></div>
+<div><p class="label">One spec across your devices</p>
+<h2>“How long should we hold a garden plot for someone?”</h2></div>
+<div><p>Your coding agent left that question beside the waiting list spec.
+On the train, you tell your phone assistant, “Give them 48 hours.”
+Back at your desk, your agent can read the answer and write a test for it.</p>
+<a href="/results#walk">Try the four prompts →</a></div>
 </section>
 <section class="features">
-<div><h2>How your assistant finds a note</h2>
-<p>Reticule ranks matches by keyword and meaning. Your assistant can read
-the best matches and follow links to the original decision.</p>
-<a href="/tools#search">Explore the search API</a></div>
+<div><h2>Why Reticule?</h2>
+<p>One memory can bring back several others. Reticule takes its name from
+the Latin for “little net”. Your notes form a graph that your assistant
+can explore by meaning and by following links.</p>
+<a href="/results#retrieval">See how the notes connect</a></div>
 <div><h2>Team setup · Coming soon</h2>
 <p>Choose what the whole team can see, what stays between two people
 and what stays personal.</p><a href="/vision#future">Try the future sharing diagram</a></div>

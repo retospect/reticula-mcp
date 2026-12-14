@@ -43,31 +43,31 @@ def _story(
 
 PERSONAL = _story(
     "personal",
-    "Claude",
+    "My chat",
     "Codex",
-    "My notes",
-    "Personal memory across two assistants",
+    "Reticule",
+    "A garden waiting list spec shared between chat and Codex",
     [
         (
-            "CLAUDE · MONDAY",
-            "“Save this. We picked SQLite",
-            "so the app works offline.”",
+            "LAPTOP · THE SPEC",
+            "“Offer each garden plot to",
+            "the first person in line.”",
         ),
         (
-            "CODEX · TUESDAY",
-            "“Which database did I choose",
-            "for the field app, and why?”",
+            "CODEX · OPEN QUESTION",
+            "“How long do they have",
+            "to accept the plot?”",
         ),
         (
-            "CODEX · FOUND IN MY NOTES",
-            "“SQLite. Your app needs to work",
-            "without a connection.”",
+            "VOICE CHAT · ON A WALK",
+            "“Hold the plot for 48 hours.",
+            "Then ask the next person.”",
         ),
     ],
     [
-        ("I save the decision and the reason", "in my own Reticule notebook."),
-        ("New session. Different assistant.", "Same Reticule account."),
-        ("Codex finds the original note.", "I can start coding where I left off."),
+        ("My assistant saves the spec", "in my Reticule notebook."),
+        ("Codex reads the spec and saves", "a question for me."),
+        ("My phone assistant updates the spec.", "Codex can now test the deadline."),
     ],
 )
 TEAM = _story(
@@ -79,18 +79,18 @@ TEAM = _story(
     [
         (
             "TEAM SETUP · COMING SOON",
-            "“I’ll share our database decision",
-            "with the field team.”",
+            "“I’ll share the waiting list rules",
+            "with our garden volunteers.”",
         ),
         (
             "TEAM SETUP · COMING SOON",
-            "“I just joined. Why did we pick",
-            "SQLite for the field app?”",
+            "“How long should I hold",
+            "a plot for someone?”",
         ),
         (
             "TEAM SETUP · COMING SOON",
-            "“For offline use. Here’s the",
-            "decision Ana shared.”",
+            "“48 hours. Then offer it to",
+            "the next person in line.”",
         ),
     ],
     [

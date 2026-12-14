@@ -194,6 +194,7 @@ layers = [
         "errors", "format.encoding", "graph", "handle_words", "plugins", "refusal",
         "seams", "search", "search.rank_fusion", "web", "web.html", "web.stories",
     ],
+    ["web.assets", "web.examples"],
 ]
 
 # First adoption on top of 5e506d1. Compare against that revision to check

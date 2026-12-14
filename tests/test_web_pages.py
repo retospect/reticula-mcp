@@ -187,6 +187,7 @@ PAGES = (
 
 
 def test_every_page_over_http(fresh_db_url: str) -> None:
+    """Public pages use the current CSS and icons and preserve the security headers."""
     with connect(fresh_db_url) as conn:
         ana = accounts.create_account(conn, "ana@example.com", PASSWORD, "ana")
         hub = mk_hub(conn, ana, "Lab")
@@ -194,6 +195,8 @@ def test_every_page_over_http(fresh_db_url: str) -> None:
         graph.share(conn, ana, hub=hub, person="public", mode="read")
         conn.commit()
     with start_live(fresh_db_url) as live, httpx.Client(base_url=live.url) as client:
+        css = client.get("/static/site.css")
+        version = hashlib.sha256(css.content).hexdigest()[:12]
         for path in PAGES:
             r = client.get(path)
             assert r.status_code == 200, path
@@ -216,7 +219,10 @@ def test_every_page_over_http(fresh_db_url: str) -> None:
             assert r.headers["x-content-type-options"] == "nosniff"
             assert "Reticule" in r.text and "reticula.to" not in r.text
             assert "@ana" not in r.text and ana.person_id not in r.text, path
-            assert 'href="/static/site.css?v=guide1"' in r.text
+            assert f'href="/static/site.css?v={version}"' in r.text
+            assert 'rel="icon" href="/static/reticule-32.png"' in r.text
+            assert 'rel="apple-touch-icon" href="/apple-touch-icon.png"' in r.text
+            assert 'rel="manifest" href="/site.webmanifest"' in r.text
         assert "Furnace log" in client.get("/hubs").text
         assert client.get("/hubs").headers["cache-control"] == "no-cache"
         connect_page = client.get("/connect").text
@@ -230,7 +236,6 @@ def test_every_page_over_http(fresh_db_url: str) -> None:
             "points the\nassistant to a how-to guide that offers to do this with you."
         ) in connect_page
         assert "to an instruction" not in connect_page
-        css = client.get("/static/site.css")
         assert css.status_code == 200 and css.headers["content-type"].startswith(
             "text/css"
         )
@@ -244,3 +249,28 @@ def test_every_page_over_http(fresh_db_url: str) -> None:
         assert slides.count("<svg") == 4
         assert slides.count("Mermaid source of the diagram") == 4
         assert slides.count('href="https://reticule.tech"') >= 4
+
+
+def test_public_icons_and_manifest(fresh_db_url: str) -> None:
+    """The advertised icons resolve to images with the stated sizes and types."""
+    with start_live(fresh_db_url) as live, httpx.Client(base_url=live.url) as client:
+        manifest = client.get("/site.webmanifest")
+        assert manifest.headers["content-type"] == "application/manifest+json"
+        assert manifest.json()["name"] == "Reticule"
+        sizes = {icon["sizes"]: icon["src"] for icon in manifest.json()["icons"]}
+        assert set(sizes) == {"192x192", "512x512"}
+        sizes.update(
+            {"32x32": "/static/reticule-32.png", "180x180": "/apple-touch-icon.png"}
+        )
+        for size, path in sizes.items():
+            r = client.get(path)
+            assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+            assert r.content.startswith(b"\x89PNG\r\n\x1a\n")
+            width, height = (
+                int.from_bytes(r.content[i : i + 4], "big") for i in (16, 20)
+            )
+            assert f"{width}x{height}" == size
+        favicon = client.get("/favicon.ico")
+        assert favicon.headers["content-type"] == "image/x-icon"
+        assert favicon.content.startswith(b"\0\0\1\0")
+        assert client.get("/static/results.json").status_code == 404

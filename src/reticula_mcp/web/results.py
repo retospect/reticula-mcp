@@ -15,6 +15,7 @@ import json
 from importlib import resources
 from typing import Any
 
+from reticula_mcp.web.examples import GARDEN_QUESTION, PRUNING, WALK
 from reticula_mcp.web.html import e
 
 MEASURED = "measured"
@@ -160,27 +161,35 @@ def _table(data: dict[str, Any]) -> str:
     )
 
 
-BACKGROUND = """
+BACKGROUND = f"""
 <h1>How well it works</h1>
 <p class="lead">What happens when the answer you need is buried in a project
 you last worked on months ago?</p>
-<p><a href="#walk">Try a coding handoff</a> ·
+<p><a href="#walk">Try a spec across devices</a> ·
 <a href="#benchmark">See the benchmark</a> ·
 <a href="/benchmark.json">Download the data</a></p>
 
 <h2 id="retrieval">How Reticule finds a memory</h2>
-<p>A <strong>graph</strong> is a collection of things and the connections
-between them. Here the things are notes. A project folder called a
-<strong>hub</strong> groups them. A note can belong to several hubs, and
-a link can say that one decision explains or replaces another.</p>
-<figure class="note-graph" aria-label="Example of two linked notes">
-<div><small>Field app · Requirement</small>Surveyors lose signal in the hills.</div>
-<span>explains</span>
-<div><small>Field app · Decision</small>Save drafts locally until the phone reconnects.</div>
+<p>The scent of lilacs might bring back a garden, a person and a summer
+all at once. We remember by association. That web of connections inspired
+the name Reticule, from the Latin <a href="https://www.etymonline.com/word/reticule"><i>reticulum</i>,
+“a little net”</a>.</p>
+<p>In Reticule, each note is a point in a <strong>graph</strong>. Links
+connect it to other notes. One note can belong to several collections,
+called <strong>hubs</strong>, and lead to several related ideas.</p>
+<h3>From a garden notebook · “{GARDEN_QUESTION}”</h3>
+<figure class="note-graph" aria-label="A garden plan linked to a fact and a decision">
+<div><small>Garden plan</small>The hedge by the gate is common lilac.</div>
+<ul>
+<li><small>Flowering</small>Common lilacs form next spring’s flower buds in summer.</li>
+<li><small>Pruning decision</small>{PRUNING}</li>
+</ul>
 </figure>
-<p>Ask “Why keep a copy on the phone?” and your assistant can search by
-keywords and by meaning. It can follow the decision’s link to the original
-field report. Reticule checks which notes the account may read.</p>
+<p>Your assistant can find the hedge by keyword or meaning and follow both
+links. Now it can explain why a February trim would have cost you spring
+flowers. Reticule checks access to each note.
+<a href="https://yardandgarden.extension.iastate.edu/how-to/growing-lilacs-home-garden">Read
+Iowa State University’s guide to lilacs</a>.</p>
 <p><strong>Retrieval-augmented generation (RAG)</strong> means the assistant
 looks up relevant material and uses it to write an answer. Reticule handles
 the lookup. Your assistant decides when to search and how to use the results.
@@ -198,27 +207,7 @@ your repository. You can update the answer once and find it from another
 connected app. Keep build rules in the repo and use the notebook for the
 questions that follow you away from your desk.</p>
 
-<section class="handoff" id="walk">
-<p class="label">Try it · One account, two assistants</p>
-<h2>Answer open issues on a walk</h2>
-<p>Connect your coding assistant and phone to the same Reticule account.
-Try these prompts on a project called Field app.</p>
-<h3>Before you leave · Coding assistant</h3>
-<blockquote>Keep a list of open issues in my Field app notes in Reticule.
-For each decision you need from me, save the question, options and your
-recommendation. Leave out code and secrets.</blockquote>
-<h3>On the train or out walking · Phone</h3>
-<blockquote>Read me the open Field app questions one at a time. Save each
-answer with its question and mark it answered. Keep unanswered issues open.</blockquote>
-<p>For example, “Should drafts expire?” You might answer, “Keep drafts
-until the surveyor submits or discards them. Some trips last weeks.”</p>
-<h3>Back at your desk · Coding assistant</h3>
-<blockquote>Read my decisions in Reticule. Tell me what changed and which
-issues are still open. Show me your plan before editing code.</blockquote>
-<p>Each assistant checks the notebook when you ask. An answer on your phone
-doesn’t automatically restart a coding session or change a GitHub issue.</p>
-<a href="/connect">Connect your assistants →</a>
-</section>
+{WALK}
 """
 
 

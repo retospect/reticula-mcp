@@ -6,10 +6,13 @@ from html import escape
 
 from starlette.responses import HTMLResponse, Response
 
+from reticula_mcp.web.assets import STYLE_URL
+
 #: No frames, forms or third-party resources. Only the Connect page adds
 #: a script-src, limited to a hash of the clipboard helper.
 CSP = (
-    "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none';"
+    "default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self';"
+    " base-uri 'none';"
     " form-action 'none'; frame-ancestors 'none'"
 )
 HEADERS = {
@@ -48,7 +51,10 @@ def page(title: str, body: str, *, path: str) -> str:
         '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{e(title)}</title>\n"
-        '<link rel="stylesheet" href="/static/site.css?v=guide1">\n</head>\n<body>\n'
+        '<link rel="icon" href="/static/reticule-32.png" sizes="32x32" type="image/png">\n'
+        '<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">\n'
+        '<link rel="manifest" href="/site.webmanifest">\n'
+        f'<link rel="stylesheet" href="{STYLE_URL}">\n</head>\n<body>\n'
         f"<nav>{links}</nav>\n<main>\n{body}\n</main>\n"
         f'<footer><a href="{HOME}">reticule.tech</a>'
         '<a href="/slides">Slides</a><a href="/vision">Future features</a>'

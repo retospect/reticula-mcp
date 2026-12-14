@@ -24,6 +24,7 @@ from starlette.routing import Route
 from reticula_mcp.config import Settings
 from reticula_mcp.db.pool import Database
 from reticula_mcp.web import guide, hubs, results, slides, texts
+from reticula_mcp.web.assets import routes as asset_routes
 from reticula_mcp.web.html import CSP, HEADERS, page, respond
 
 HUBS_SECONDS = 10
@@ -49,7 +50,6 @@ class _HubCache:
 def routes(settings: Settings, db: Database) -> list[Route]:
     cache = _HubCache()
     assets = resources.files("reticula_mcp.web")
-    css = (assets / "site.css").read_text(encoding="utf-8")
     # Keep the script constant. No template values or request data enter it.
     copy_js = (assets / "copy.js").read_text(encoding="utf-8")
     digest = base64.b64encode(hashlib.sha256(copy_js.encode()).digest()).decode()
@@ -93,13 +93,6 @@ def routes(settings: Settings, db: Database) -> list[Route]:
         response.headers["Content-Security-Policy"] = connect_csp
         return response
 
-    async def stylesheet(request: Request) -> Response:
-        return Response(
-            css,
-            media_type="text/css",
-            headers={**HEADERS, "Cache-Control": "public, max-age=3600"},
-        )
-
     async def benchmark(request: Request) -> Response:
         return Response(
             (resources.files("reticula_mcp.web") / "results.json").read_bytes(),
@@ -119,7 +112,7 @@ def routes(settings: Settings, db: Database) -> list[Route]:
         fixed("Privacy · Reticule", texts.PRIVACY, "/privacy"),
         Route("/hubs", endpoint=hub_page, methods=["GET", "HEAD"]),
         Route("/connect", endpoint=connect_page, methods=["GET", "HEAD"]),
-        Route("/static/site.css", endpoint=stylesheet, methods=["GET", "HEAD"]),
+        *asset_routes(HEADERS),
         Route("/benchmark.json", endpoint=benchmark, methods=["GET", "HEAD"]),
         Route("/robots.txt", endpoint=robots, methods=["GET", "HEAD"]),
     ]

@@ -1,0 +1,10 @@
+{
+  "name": "Reticule",
+  "short_name": "Reticule",
+  "start_url": "/",
+  "display": "browser",
+  "icons": [
+    { "src": "/static/reticule-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/reticule-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

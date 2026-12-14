@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from reticula_mcp.calls import call, guide
+from reticula_mcp.web.examples import GARDEN_QUESTION, PRUNING
 from reticula_mcp.web.html import e
 
 
 def _example(*calls: str) -> str:
     return "<pre><code>" + e("\n".join(calls)) + "</code></pre>"
+
+
+_QUERY = "trimming the hedge by the gate"
 
 
 GUIDE = f"""
@@ -19,17 +23,17 @@ the original decision, follow the evidence and keep the answer up to date.</p>
 <a href="#api">All five MCP tools</a></p>
 
 <section class="handoff">
-<p class="label">One decision, two conversations</p>
-<h2>“Why does the app save drafts on the phone?”</h2>
-<p>On Monday, you told Claude that surveyors lose signal in the hills.
-It saved a short project note explaining why drafts must work offline.</p>
-<p>On Friday, you ask Codex the question above. It can find that note by
-meaning, even though you never used the words “signal” or “surveyors”.
-It can open the linked requirement before answering.</p>
-<blockquote>Surveyors lose signal in the hills. Saving on the phone lets
-them keep working until the connection returns.</blockquote>
-<p class="small">Illustrative answer. <a href="/results#lookup-example">Compare a real
-search reply with the full notebook</a>.</p>
+<p class="label">Example · From a garden notebook</p>
+<h2>“{GARDEN_QUESTION}”</h2>
+<p>Last summer, one assistant saved your garden plan and linked each plant
+to its care notes. Months later, you ask a different assistant this question.</p>
+<blockquote>That hedge is common lilac. Its spring flower buds were already
+on the branches in February. Trimming then would have cut off many of them,
+so we decided to wait until the flowers faded.</blockquote>
+<p>You never mentioned lilacs or flower buds. The garden plan identifies
+the hedge, and the linked notes explain the timing.</p>
+<p class="small"><a href="/results#retrieval">See the linked garden notes</a>
+· <a href="/results#lookup-example">Compare a measured search with all the notes</a></p>
 </section>
 <p>Connect both assistants to one account and add the
 <a href="/connect#memory">standing instruction</a> if you want them to check
@@ -41,13 +45,13 @@ to use its tools. For an important decision, ask it to show the source.</p>
 <p>A skill is a short guide your assistant can look up when it needs to
 perform a task. Try one of these requests in a connected chat.</p>
 <details open><summary>Organise a project notebook</summary>
-<blockquote>Group the field app decisions together. Show me which notes
+<blockquote>Group the garden decisions together. Show me which notes
 say the same thing before combining them.</blockquote>
 <p>A <strong>hub</strong> groups related notes. The assistant can file
 a note in more than one hub, nest hubs or write a summary that replaces
 several older notes. Earlier versions remain available.</p></details>
 <details><summary>Tag notes and link the evidence</summary>
-<blockquote>Tag this as a decision and link it to the surveyors’ field report.</blockquote>
+<blockquote>Tag this as a decision and link it to the note about lilac buds.</blockquote>
 <p>Tags such as <code>decision</code> work across projects. A named link can
 show that one note explains, supports or disputes another.</p></details>
 <details><summary>Make memory a habit</summary>
@@ -60,7 +64,7 @@ save useful decisions for next time.</p></details>
 <p>The assistant can look up listed people and help you decide whether to
 list your own account. Finding a handle gives that person no access.</p></details>
 <details><summary>Review and share a hub</summary>
-<blockquote>Who can read the field app hub? Give Ada read access only.</blockquote>
+<blockquote>Who can read the garden hub? Give Ada read access only.</blockquote>
 <p>The assistant can check access and, when asked, grant, change or remove
 it for someone on the same server. Read access covers the hub and its
 sub-hubs. See the <a href="/vision#future">future design for groups across servers</a>.</p></details>
@@ -78,7 +82,7 @@ note that the server operator can read.</p></details>
 a JSON object and gets short matches it has permission to read. It can then
 use <code>get</code> to read just the notes it needs.</p>
 <h3>Find a decision</h3>
-{_example(call("search", q="offline field app", t="note", limit=3))}
+{_example(call("search", q=_QUERY, t="note", limit=3))}
 <p>Reticule combines keyword matches with similarity in meaning. A result
 includes a short ID the assistant can use to request the full note.</p>
 <h3>Catch up after a week away</h3>
@@ -114,9 +118,9 @@ or link two notes.</dd>
 <details><summary>Example calls for a connected client</summary>
 <p>Start a session, look for an existing decision, then read the result.
 Replace the example ID with the one returned by search.</p>
-{_example(call("start"), call("search", q="offline field app", t="note"), call("get", ref="38baf3ee", hops=1))}
+{_example(call("start"), call("search", q=_QUERY, t="note"), call("get", ref="38baf3ee", hops=1))}
 <p>If you want to save a new decision, the following call writes a note.</p>
-{_example(call("put", text="Save drafts locally until the phone reconnects.", tags=["decision"]))}
+{_example(call("put", text=PRUNING, tags=["decision"]))}
 </details>
 <p><a href="/connect">Connect an assistant</a> ·
 <a href="/results#retrieval">How retrieval works</a> ·
