@@ -1,7 +1,7 @@
-# Reticule on mcp-dispatch 1.0
+# Reticule on mcp-dispatch
 
-This branch uses the released 1.0.0 wheel. Both the runtime and development
-requirements stop before 1.1. The server still uses the same five tools,
+See [pyproject.toml](../pyproject.toml) for the supported range and
+[uv.lock](../uv.lock) for the resolved dependency. The server uses the same five tools,
 the same `reticula/` paths and the same PostgreSQL schema. Existing clients
 keep their URL, credentials and arguments. No data migration is needed.
 
@@ -53,6 +53,41 @@ uses a worker, so admission is limited to half the available pool. A pool of
 one refuses requests promptly. The adapter uses the SDK's request handlers
 and restores the in-process FastMCP content-block interface. Exercise both
 interfaces when upgrading either dependency.
+
+## Read-only note templates
+
+The Reticule plugin declares a dedicated `files/` directory using
+`PackageFiles`. A package file is a shared default. The assistant can
+read a blank template, fill in a working copy and save that copy as a
+normal note. A person's answers belong in their own memory.
+
+| Template | When to use it |
+| --- | --- |
+| `reticula/templates/open-questions.md` | Leave questions after a coding session, record answers during a walk and bring decisions back to the next session. |
+| `reticula/templates/decision.md` | Record a choice, its evidence, alternatives and the circumstances that would change it. |
+
+The package directory is available through `host.installed().registry.files`.
+The separate MCP reader is opt-in. The integration test mounts it on an
+isolated host over the existing `get` tool. It adds the `package-file/get`
+path and the upstream `find-package-files` guide. The default server keeps
+its pinned paths and six guides.
+
+```sh
+scripts/test -q tests/test_dispatch_files.py
+```
+
+On a host with the reader enabled, these calls list the available templates
+and read the original text of one.
+
+```text
+get {"path":"package-file/get","id":"reticula"}
+get {"path":"package-file/get","id":"reticula/templates/open-questions.md"}
+```
+
+The templates stay out of topic search. No publication job or database
+index is needed. Keep this directory limited to public defaults. The
+signed starter, skill guides, website assets and users' notes each retain
+their own loading and access rules.
 
 ## Check a checkout
 

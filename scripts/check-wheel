@@ -33,6 +33,7 @@ PACKAGE = "reticula_mcp"
 #: the one text that ships as a note, and where the how-to guides are
 STARTER = f"{PACKAGE}/content/instructions/starter.md"
 SKILLS = f"{PACKAGE}/plugins/reticula/skills/"
+FILES = f"{PACKAGE}/plugins/reticula/files/"
 
 
 def ok(step: str, detail: str) -> None:
@@ -112,6 +113,13 @@ def main() -> None:
             f" holds {', '.join(guides)}; run `uv run python scripts/gen_skill_index.py`",
         )
     ok("texts", f"the starter, {len(guides)} how-to guides and their index")
+
+    templates = sorted(
+        name.removeprefix(FILES) for name in packed if name.startswith(FILES)
+    )
+    if templates != ["templates/decision.md", "templates/open-questions.md"]:
+        fail("templates", f"unexpected package file inventory {templates!r}")
+    ok("templates", ", ".join(templates))
 
     if f"Version: {version}" not in metadata.splitlines():
         fail("metadata", f"the wheel does not say Version: {version}")

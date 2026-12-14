@@ -37,7 +37,7 @@ classifiers = [
 dependencies = [
     "mcp>=1.30,<2",
     # The dispatcher behind the five tools: paths, plugins, help, the search.
-    "mcp-dispatch[mcp]>=1.0.0,<1.1",
+    "mcp-dispatch[mcp]~=1.1.0",
     "psycopg[binary,pool]>=3.3.6",
     "pgvector>=0.4",
     "cryptography>=46.0.7",
@@ -49,9 +49,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The search lane's local embedder. Since mcp-dispatch 0.2.0 fastembed comes
-# with the library in every install; the extra stays so that
-# `reticula-mcp[fastembed]` keeps its meaning.
+# Dispatch includes the local embedder. Keep the extra for existing installs.
 fastembed = ["fastembed>=0.4"]
 
 [project.scripts]
@@ -64,7 +62,8 @@ reticula = "reticula_mcp.plugins.reticula:Reticula"
 
 [dependency-groups]
 dev = [
-    "mcp-dispatch[dev]>=1.0.0,<1.1",
+    # The package checker requires a major pin. The runtime sets the release range.
+    "mcp-dispatch[dev]==1.*",
     "pytest>=8",
     "pytest-timeout>=2.3",
     "httpx>=0.27",

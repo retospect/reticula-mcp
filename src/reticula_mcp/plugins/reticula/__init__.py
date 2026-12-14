@@ -1,13 +1,11 @@
-"""The ``reticula`` package: notes, hubs and the account, as actions.
+"""Reticule actions and read-only note templates.
 
-Each action is a thin wrapper over a handler of the graph, search or content
-lane, looked up when it is called. The docstrings are what an assistant reads
-(``reticula/<action>?``); see ``uv run mcp-dispatch guide`` and
-``agent_instructions/write-a-published-method.md``.
+Action docstrings supply the help for ``reticula/<action>?``.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
 
 from mcp_dispatch import (
@@ -15,6 +13,7 @@ from mcp_dispatch import (
     DESTROY,
     GET,
     SHARE,
+    PackageFiles,
     Plugin,
     action,
     searches,
@@ -30,6 +29,8 @@ Preset = Literal["group", "moderated", "personal"]
 
 class Reticula(Plugin):
     """Notes and hubs: the person's long-term memory, and the hubs they share."""
+
+    package_files = PackageFiles(Path("files"))
 
     @action(GET)
     def start(self, call: Call) -> str:

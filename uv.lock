@@ -905,15 +905,15 @@ wheels = [
 
 [[package]]
 name = "mcp-dispatch"
-version = "1.0.0"
+version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastembed" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/45/3d/7ff012e5531d04aaefc8a6104a0b9422979665d370252718be229e65fc7b/mcp_dispatch-1.0.0.tar.gz", hash = "sha256:68029237a151985059afba9aee4d907da74a259d56e4c64da182987a5a7ff144", size = 369036, upload-time = "2026-12-14T12:36:40.423Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/03/28dba847d1e7039320dcf7a0e09ea29a76f98a199c9f994b6699c1b07f19/mcp_dispatch-1.1.0.tar.gz", hash = "sha256:93ec262278c4b3b96202f138ce84d23500e20dac187d900badff5d120f8cec33", size = 359521, upload-time = "2026-12-14T19:13:42.221Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/49/1721b748dd765d7d581a4c2d7fdbc6696fb1fbf00f5a9c522888e88c989b/mcp_dispatch-1.0.0-py3-none-any.whl", hash = "sha256:8cda42284f91186b965b32276796590bc8af17f395c439f5cd7ee3110c5df5ef", size = 192411, upload-time = "2026-12-14T12:36:39.063Z" },
+    { url = "https://files.pythonhosted.org/packages/63/4d/e716fcf385b4c04da78001c4d105414b459e15f1a6a8aeddda476174825d/mcp_dispatch-1.1.0-py3-none-any.whl", hash = "sha256:b2391fb2a3b80df887e86321b6ad55cf09bffcd7fae11bf8b74b0620fa3da8eb", size = 202553, upload-time = "2026-12-14T19:13:40.71Z" },
 ]
 
 [package.optional-dependencies]
@@ -1840,7 +1840,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=46.0.7" },
     { name = "fastembed", marker = "extra == 'fastembed'", specifier = ">=0.4" },
     { name = "mcp", specifier = ">=1.30,<2" },
-    { name = "mcp-dispatch", extras = ["mcp"], specifier = ">=1.0.0,<1.1" },
+    { name = "mcp-dispatch", extras = ["mcp"], specifier = "~=1.1.0" },
     { name = "numpy", specifier = ">=2" },
     { name = "pgvector", specifier = ">=0.4" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.6" },
@@ -1851,7 +1851,7 @@ provides-extras = ["fastembed"]
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", specifier = ">=0.27" },
-    { name = "mcp-dispatch", extras = ["dev"], specifier = ">=1.0.0,<1.1" },
+    { name = "mcp-dispatch", extras = ["dev"], specifier = "==1.*" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-timeout", specifier = ">=2.3" },

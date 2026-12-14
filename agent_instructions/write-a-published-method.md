@@ -16,7 +16,7 @@ uv run mcp-dispatch check
 
 What follows is what Reticula adds to that guide.
 
-See [the dispatch 1.0 migration](../docs/dispatch-1.md) for the differences
+See [the dispatch migration](../docs/dispatch.md) for the differences
 between MCP batches and the operator CLI, and for the package checks.
 
 ## What an action gets as `call`

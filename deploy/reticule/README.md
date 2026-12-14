@@ -31,6 +31,7 @@ umask 077
 tar --no-same-owner -xzf reticule-source.tar.gz
 cp reticule-source.tar.gz deploy/reticule/
 cd deploy
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("../pyproject.toml", "rb"))["project"]["version"])')
 # The Postgres container reads this directory as its own user.
 chmod 755 db-init
 test ! -e .env
@@ -40,7 +41,7 @@ chown 10001:10001 secrets/reticula.key
 {
   echo COMPOSE_PROJECT_NAME=reticule
   echo COMPOSE_FILE=compose.yaml:compose.source.yaml:compose.reticule.yaml
-  echo RETICULA_VERSION=0.6.0
+  echo "RETICULA_VERSION=$version"
   echo RETICULA_DB_PASSWORD=$(openssl rand -hex 24)
   echo RETICULA_DB_ADMIN_PASSWORD=$(openssl rand -hex 24)
 } > .env
