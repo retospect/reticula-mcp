@@ -3,8 +3,11 @@ never shows, and the headers and addresses of every page."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 from collections.abc import Callable
+from importlib import resources
 
 import httpx
 import pytest
@@ -18,7 +21,7 @@ from reticula_mcp.graph import handlers as graph
 from reticula_mcp.graph import materialize
 from reticula_mcp.web import hubs
 from reticula_mcp.web.html import CSP, e
-from reticula_mcp.web.texts import STANDING_LINE
+from reticula_mcp.web.texts import CONNECT_LINE
 from tests.auth_support import PASSWORD, start_live
 from tests.graph_support import delete_now, mk_hub, mk_note, share
 
@@ -171,7 +174,16 @@ def test_the_handle_public_is_reserved() -> None:
         accounts.validate_handle("public")
 
 
-PAGES = ("/", "/slides", "/hubs", "/connect", "/vision", "/privacy")
+PAGES = (
+    "/",
+    "/slides",
+    "/hubs",
+    "/connect",
+    "/tools",
+    "/results",
+    "/vision",
+    "/privacy",
+)
 
 
 def test_every_page_over_http(fresh_db_url: str) -> None:
@@ -185,21 +197,35 @@ def test_every_page_over_http(fresh_db_url: str) -> None:
         for path in PAGES:
             r = client.get(path)
             assert r.status_code == 200, path
-            assert r.headers["content-security-policy"] == CSP, path
+            policy = CSP
+            if path == "/connect":
+                helper = (resources.files("reticula_mcp.web") / "copy.js").read_text(
+                    encoding="utf-8"
+                )
+                digest = base64.b64encode(
+                    hashlib.sha256(helper.encode()).digest()
+                ).decode()
+                policy += f"; script-src 'sha256-{digest}'"
+                assert r.text.lower().count("<script") == 1
+                assert f"<script>{helper}</script>" in r.text
+                assert "clipboard.writeText(" in helper
+                assert "clipboard.read" not in helper
+            else:
+                assert "<script" not in r.text.lower(), path
+            assert r.headers["content-security-policy"] == policy, path
             assert r.headers["x-content-type-options"] == "nosniff"
-            assert "<script" not in r.text.lower(), path
+            assert "Reticule" in r.text and "reticula.to" not in r.text
             assert "@ana" not in r.text and ana.person_id not in r.text, path
-            assert 'href="/static/site.css"' in r.text
+            assert 'href="/static/site.css?v=guide1"' in r.text
         assert "Furnace log" in client.get("/hubs").text
         assert client.get("/hubs").headers["cache-control"] == "no-cache"
         connect_page = client.get("/connect").text
         assert (
-            f"claude mcp add --transport http reticula {live.url}/mcp" in connect_page
+            f"claude mcp add --transport http reticule {live.url}/mcp" in connect_page
         )
-        # the standing line as the onboarding guide gives it (tests/
-        # test_skills.py holds the two together), and what leads to it: a
-        # how-to guide, which was an instruction note up to 0.5.0
-        assert f"<blockquote>{e(STANDING_LINE)}</blockquote>" in connect_page
+        # The public connector name changes, the installed start path does not.
+        assert "Reticule connector" in CONNECT_LINE and "reticula/start" in CONNECT_LINE
+        assert f"<blockquote>{e(CONNECT_LINE)}</blockquote>" in connect_page
         assert (
             "points the\nassistant to a how-to guide that offers to do this with you."
         ) in connect_page
@@ -212,9 +238,9 @@ def test_every_page_over_http(fresh_db_url: str) -> None:
         assert client.get("/no-such-page").status_code == 404
         # the connector still needs a token
         assert client.post("/mcp", json={}).status_code == 401
-        # the slides: four sections, inline SVG, Mermaid under each, reticula.to
+        # the slides: four sections, inline SVG, Mermaid under each, reticule.tech
         slides = client.get("/slides").text
         assert slides.count('<section class="slide') == 4
         assert slides.count("<svg") == 4
         assert slides.count("Mermaid source of the diagram") == 4
-        assert slides.count('href="https://reticula.to"') >= 4
+        assert slides.count('href="https://reticule.tech"') >= 4

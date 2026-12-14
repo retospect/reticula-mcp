@@ -1,0 +1,18 @@
+reticule.tech {
+	encode zstd gzip
+	handle /reticule-source.tar.gz {
+		root * /srv
+		file_server
+	}
+	handle {
+		reverse_proxy app:8787
+	}
+}
+
+www.reticule.tech{$LEGACY_HTTPS} {
+	redir https://reticule.tech{uri} 308
+}
+
+http://www.reticule.tech{$LEGACY_HTTP} {
+	redir https://reticule.tech{uri} 308
+}

@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Read-only public checks for the Reticule cutover. Use --primary before moving aliases."""
+
+import argparse
+import sys
+
+import httpx
+
+ORIGIN = "https://reticule.tech"
+ALIASES = ("www.reticule.tech", "reticula.to", "www.reticula.to")
+
+
+def check(client: httpx.Client, primary: bool) -> None:
+    def get(path: str) -> httpx.Response:
+        response = client.get(ORIGIN + path)
+        response.raise_for_status()
+        return response
+
+    def require(ok: bool, message: str) -> None:
+        if not ok:
+            sys.exit("FAIL " + message)
+        print("ok  ", message)
+
+    for path in ("/", "/connect?from=test"):
+        response = client.get("http://reticule.tech" + path)
+        require(
+            response.status_code == 308
+            and response.headers.get("location") == ORIGIN + path,
+            "HTTP to HTTPS " + path,
+        )
+    require(get("/healthz").json().get("status") == "ok", "database and app")
+    require("Reticule" in get("/").text, "homepage")
+    require(ORIGIN + "/mcp" in get("/connect").text, "connector URL")
+    auth = get("/.well-known/oauth-authorization-server").json()
+    require(auth["issuer"] == ORIGIN, "OAuth issuer")
+    resource = get("/.well-known/oauth-protected-resource/mcp").json()
+    require(resource["resource"] == ORIGIN + "/mcp", "MCP resource")
+    challenge = client.post(ORIGIN + "/mcp", json={})
+    require(
+        challenge.status_code == 401
+        and ORIGIN + "/.well-known/" in challenge.headers.get("www-authenticate", ""),
+        "protected endpoint",
+    )
+    require(get("/reticule-source.tar.gz").content.startswith(b"\x1f\x8b"), "source")
+    if primary:
+        return
+    path = "/connect?from=test"
+    for host in ALIASES:
+        for scheme in ("http", "https"):
+            url = f"{scheme}://{host}{path}"
+            response = client.get(url)
+            require(
+                response.status_code == 308
+                and response.headers.get("location") == ORIGIN + path,
+                url,
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--primary", action="store_true")
+    args = parser.parse_args()
+    with httpx.Client(timeout=8, follow_redirects=False) as client:
+        try:
+            check(client, args.primary)
+        except httpx.HTTPError as error:
+            sys.exit(f"FAIL {error}")

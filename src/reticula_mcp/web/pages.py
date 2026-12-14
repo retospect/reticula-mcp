@@ -9,6 +9,8 @@ time. A render that fails answers 503, and that answer is kept FAILED_SECONDS.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
 import time
 from importlib import resources
@@ -21,8 +23,8 @@ from starlette.routing import Route
 
 from reticula_mcp.config import Settings
 from reticula_mcp.db.pool import Database
-from reticula_mcp.web import hubs, results, slides, texts
-from reticula_mcp.web.html import HEADERS, page, respond
+from reticula_mcp.web import guide, hubs, results, slides, texts
+from reticula_mcp.web.html import CSP, HEADERS, page, respond
 
 HUBS_SECONDS = 10
 FAILED_SECONDS = 60
@@ -46,7 +48,12 @@ class _HubCache:
 
 def routes(settings: Settings, db: Database) -> list[Route]:
     cache = _HubCache()
-    css = (resources.files("reticula_mcp.web") / "site.css").read_text(encoding="utf-8")
+    assets = resources.files("reticula_mcp.web")
+    css = (assets / "site.css").read_text(encoding="utf-8")
+    # Keep the script constant. No template values or request data enter it.
+    copy_js = (assets / "copy.js").read_text(encoding="utf-8")
+    digest = base64.b64encode(hashlib.sha256(copy_js.encode()).digest()).decode()
+    connect_csp = f"{CSP}; script-src 'sha256-{digest}'"
 
     def fixed(title: str, body: str, path: str) -> Route:
         text = page(title, body, path=path)
@@ -67,7 +74,7 @@ def routes(settings: Settings, db: Database) -> list[Route]:
             except Exception:
                 log.exception("rendering /hubs failed")
                 body, status = FAILED, 503
-            cache.text = page("Public hubs · Reticula", body, path="/hubs")
+            cache.text = page("Public hubs · Reticule", body, path="/hubs")
             cache.status = status
             cache.made = time.monotonic()
             return cache.text, cache.status
@@ -78,8 +85,13 @@ def routes(settings: Settings, db: Database) -> list[Route]:
 
     async def connect_page(request: Request) -> Response:
         # the address is the server's own setting, read now: never stored in a file
-        body = texts.connect(settings.base_url)
-        return respond(page("Connect · Reticula", body, path="/connect"))
+        body = texts.connect(
+            settings.base_url, hosted=settings.base_url == "https://reticule.tech"
+        )
+        body += f"<script>{copy_js}</script>"
+        response = respond(page("Connect · Reticule", body, path="/connect"))
+        response.headers["Content-Security-Policy"] = connect_csp
+        return response
 
     async def stylesheet(request: Request) -> Response:
         return Response(
@@ -88,17 +100,26 @@ def routes(settings: Settings, db: Database) -> list[Route]:
             headers={**HEADERS, "Cache-Control": "public, max-age=3600"},
         )
 
+    async def benchmark(request: Request) -> Response:
+        return Response(
+            (resources.files("reticula_mcp.web") / "results.json").read_bytes(),
+            media_type="application/json",
+            headers=HEADERS,
+        )
+
     async def robots(request: Request) -> Response:
         return PlainTextResponse(ROBOTS, headers=dict(HEADERS))
 
     return [
-        fixed("Reticula", texts.FRONT, "/"),
-        fixed("Slides · Reticula", slides.body(), "/slides"),
-        fixed("How well it works · Reticula", results.body(), "/results"),
-        fixed("Vision · Reticula", texts.VISION, "/vision"),
-        fixed("Privacy · Reticula", texts.PRIVACY, "/privacy"),
+        fixed("Reticule · Shared memory for AI assistants", texts.FRONT, "/"),
+        fixed("Skills & tools · Reticule", guide.GUIDE, "/tools"),
+        fixed("Slides · Reticule", slides.body(), "/slides"),
+        fixed("How well it works · Reticule", results.body(), "/results"),
+        fixed("Future features · Reticule", texts.VISION, "/vision"),
+        fixed("Privacy · Reticule", texts.PRIVACY, "/privacy"),
         Route("/hubs", endpoint=hub_page, methods=["GET", "HEAD"]),
         Route("/connect", endpoint=connect_page, methods=["GET", "HEAD"]),
         Route("/static/site.css", endpoint=stylesheet, methods=["GET", "HEAD"]),
+        Route("/benchmark.json", endpoint=benchmark, methods=["GET", "HEAD"]),
         Route("/robots.txt", endpoint=robots, methods=["GET", "HEAD"]),
     ]

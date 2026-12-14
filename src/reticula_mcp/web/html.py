@@ -6,8 +6,8 @@ from html import escape
 
 from starlette.responses import HTMLResponse, Response
 
-#: No script, no frame, no form, nothing from elsewhere; styles only from
-#: /static/site.css. Inline SVG is markup, not a resource, and needs nothing.
+#: No frames, forms or third-party resources. Only the Connect page adds
+#: a script-src, limited to a hash of the clipboard helper.
 CSP = (
     "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none';"
     " form-action 'none'; frame-ancestors 'none'"
@@ -18,19 +18,15 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
 }
 REPO = "https://github.com/retospect/reticula-mcp"
-HOME = "https://reticula.to"
+HOME = "https://reticule.tech"
 
 NAV = (
-    ("/", "Reticula"),
-    ("/slides", "Slides"),
-    ("/hubs", "Public hubs"),
+    ("/", "Reticule"),
     ("/connect", "Connect"),
+    ("/hubs", "Public hubs"),
+    ("/tools", "Skills & tools"),
     ("/results", "How well it works"),
-    ("/vision", "Vision"),
-    ("/privacy", "Privacy"),
     ("/account", "Account"),
-    (REPO, "Source on GitHub"),
-    (HOME, "reticula.to"),
 )
 
 
@@ -52,10 +48,14 @@ def page(title: str, body: str, *, path: str) -> str:
         '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{e(title)}</title>\n"
-        '<link rel="stylesheet" href="/static/site.css">\n</head>\n<body>\n'
+        '<link rel="stylesheet" href="/static/site.css?v=guide1">\n</head>\n<body>\n'
         f"<nav>{links}</nav>\n<main>\n{body}\n</main>\n"
-        f'<footer><p><a href="{HOME}">reticula.to</a> · '
-        f'<a href="{REPO}">source</a> · AGPL-3.0-or-later</p></footer>\n'
+        f'<footer><a href="{HOME}">reticule.tech</a>'
+        '<a href="/slides">Slides</a><a href="/vision">Future features</a>'
+        '<a href="/privacy">Privacy</a>'
+        f'<a href="{REPO}">Reticule on GitHub</a>'
+        f'<a href="{HOME}/reticule-source.tar.gz">Source for this build</a>'
+        "AGPL-3.0-or-later</footer>\n"
         "</body>\n</html>\n"
     )
 

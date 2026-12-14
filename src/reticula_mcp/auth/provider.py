@@ -120,6 +120,24 @@ class ReticulaProvider(
     def client_sync(self, client_id: str) -> OAuthClientInformationFull | None:
         if not client_id or len(client_id) > 128:
             return None
+        if client_id in config.PUBLIC_CLIENTS:
+            name, callbacks = config.PUBLIC_CLIENTS[client_id]
+            uris = [
+                AnyUrl(u)
+                for u in callbacks
+                if config.callback_allowed(self.settings, u)
+            ]
+            if not uris:
+                return None
+            return OAuthClientInformationFull(
+                client_id=client_id,
+                client_name=name,
+                redirect_uris=uris,
+                token_endpoint_auth_method="none",
+                scope=config.SCOPE,
+                grant_types=["authorization_code", "refresh_token"],
+                response_types=["code"],
+            )
         with self.db.connection() as conn:
             return self.load_client(conn, client_id)
 
@@ -159,7 +177,7 @@ class ReticulaProvider(
         if (
             target.scheme == "https"
             and not _loopback_host(target.hostname or "")
-            and not config.host_allowed(self.settings, target.hostname or "")
+            and not config.callback_allowed(self.settings, str(params.redirect_uri))
         ):
             raise AuthorizeError(
                 "invalid_request", "redirect URI host is not a known client"
@@ -194,6 +212,20 @@ class ReticulaProvider(
         handle = secrets.token_urlsafe(32)
         with self.db.connection() as conn:
             grants.purge_stale(conn)
+            # Materialise a public client for the FK and sign-in page only after
+            # request validation. Stale unused registrations can expire normally.
+            if client_id in config.PUBLIC_CLIENTS:
+                client = self.client_sync(client_id)
+                if client is None:
+                    return None
+                conn.execute(
+                    "INSERT INTO oauth_client (client_id, client_info) VALUES (%s, %s)"
+                    " ON CONFLICT (client_id) DO NOTHING",
+                    (
+                        client_id,
+                        Jsonb(client.model_dump(mode="json", exclude_none=True)),
+                    ),
+                )
             # Requests whose sign-in page was opened count against the
             # client's cap; those never opened have a larger cap of their own
             # (they expire unused), so they cannot use up the first.

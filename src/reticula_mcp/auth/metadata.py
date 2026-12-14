@@ -40,7 +40,7 @@ def protected_resource_metadata(settings: Settings) -> dict[str, Any]:
         "resource": settings.resource_url,
         "authorization_servers": [settings.base_url],
         "bearer_methods_supported": ["header"],
-        "resource_name": "Reticula",
+        "resource_name": "Reticule",
     }
 
 

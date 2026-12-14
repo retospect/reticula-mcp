@@ -48,3 +48,15 @@ Two arms ran on a working tree that was not committed (`commit` ends in `+`: 58 
 - The transcripts were not read for what they hold beyond the trial. A session records the working directory of its run, and round one's record says a model once took a first name from the local account. The tokens in them are those of servers that no longer exist.
 - The branches `trial/*` are local. A reader of the paper can check out an arm only once they are pushed: `git push origin 'refs/heads/trial/*'`.
 - `../precis-static` has no remote, and the snapshot is one copy on one disk.
+
+## 14 December 2026 · Reticule retrieval benchmark
+
+The additional five-size run used a disposable PostgreSQL database and the
+0.6.0 search handler with BAAI/bge-base-en-v1.5. No assistant was called.
+`scripts/benchmark-retrieval` contains the synthetic notes, queries and
+counting procedure. The `retrieval` object in `src/reticula_mcp/web/results.json`
+contains all fifty reply counts and expected-note checks. Its example includes
+the 66-note input and the exact search reply to the SQLite question, which
+was identical at all five sizes. The uncounted
+synthetic replies are retained locally under `instance/replies.json` in the
+reticule-tech worktree. The older Claude benchmark measurements are unchanged.

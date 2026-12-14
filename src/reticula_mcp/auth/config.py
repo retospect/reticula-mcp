@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from reticula_mcp import accounts
 from reticula_mcp.config import Settings, parse_rate
@@ -70,3 +72,44 @@ def known_clients(settings: Settings) -> tuple[str, ...]:
     """
     found = getattr(settings, "known_clients", DEFAULT_KNOWN_CLIENTS)
     return tuple(h.lower() for h in found)
+
+
+# Like Precis, offer an explicit public ID for clients with a manual setup
+# dialog. Only the listed HTTPS destinations may receive codes for these IDs.
+PUBLIC_CLIENTS = {
+    "reticule-claude": ("Claude", ("https://claude.ai/api/mcp/auth_callback",)),
+    "reticule-perplexity": (
+        "Perplexity",
+        (
+            "https://www.perplexity.ai/rest/connections/oauth_callback",
+            "https://enterprise.perplexity.ai/rest/connections/oauth_callback",
+        ),
+    ),
+}
+
+
+# Fixed browser returns used by local Antigravity and VS Code with dynamic
+# registration. Opting into these hosts does not include other paths or subdomains.
+EDITOR_CALLBACKS = {
+    "antigravity.google": "https://antigravity.google/oauth-callback",
+    "vscode.dev": "https://vscode.dev/redirect",
+}
+
+
+def callback_allowed(settings: Settings, uri: str) -> bool:
+    """Restrict the additional hosted connectors to their callback routes."""
+    host = (urlsplit(uri).hostname or "").lower().rstrip(".")
+    if not host_allowed(settings, host):
+        return False
+    if settings.registration == "open":
+        return True
+    for domain, callback in EDITOR_CALLBACKS.items():
+        if host == domain or host.endswith("." + domain):
+            return uri == callback
+    if host == "perplexity.ai" or host.endswith(".perplexity.ai"):
+        return uri in PUBLIC_CLIENTS["reticule-perplexity"][1]
+    if host == "chatgpt.com" or host.endswith(".chatgpt.com"):
+        return uri == "https://chatgpt.com/connector_platform_oauth_redirect" or bool(
+            re.fullmatch(r"https://chatgpt[.]com/connector/oauth/[A-Za-z0-9_-]+", uri)
+        )
+    return True
