@@ -425,9 +425,9 @@ mcp==1.30.0 \
     # via
     #   mcp-dispatch
     #   reticula-mcp
-mcp-dispatch==1.1.0 \
-    --hash=sha256:93ec262278c4b3b96202f138ce84d23500e20dac187d900badff5d120f8cec33 \
-    --hash=sha256:b2391fb2a3b80df887e86321b6ad55cf09bffcd7fae11bf8b74b0620fa3da8eb
+mcp-dispatch==1.3.0 \
+    --hash=sha256:2867730494ca3c2884fdb597b4498b9e3d0b752e96a6106c1d20ac0187d33d41 \
+    --hash=sha256:b10a774bd8c69278b5d31fd7ad36e018b316c3c172c679fc6c46a341334b775b
     # via reticula-mcp
 mmh3==5.3.1 \
     --hash=sha256:010dcd7406c2f77b978beaadfeb7a01d4f7868ce862f6273b1c37bd902267394 \
