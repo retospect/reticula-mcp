@@ -204,7 +204,7 @@ def test_without_an_account_named_no_call_is_made(
             pytest.fail("a call was made as nobody")
     assert refused.value.render() == (
         "[error:BadInput] RETICULA_AS is not set: a call is made as an account\n"
-        "hint: RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start"
+        "next: RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start"
     )
     assert host.AS == "RETICULA_AS"
 
@@ -268,7 +268,7 @@ def test_a_missing_setting_is_refused_with_its_hint(
             pytest.fail("a call was made without a database")
     assert refused.value.render() == (
         "[error:BadInput] RETICULA_DATABASE_URL is not set.\n"
-        "hint: e.g. postgresql://user:pass@localhost:5432/reticula"
+        "next: e.g. postgresql://user:pass@localhost:5432/reticula"
     )
 
 
@@ -366,7 +366,7 @@ def test_the_command_line_prints_a_refusal_and_returns_1(
     said = capsys.readouterr()
     assert said.out == (
         "[error:BadInput] cannot read 'nosuchid' as a reference\n"
-        "hint: use a full address (ret:...) or the last 6+ hex characters of its id\n"
+        "next: use a full address (ret:...) or the last 6+ hex characters of its id\n"
         '[1] refused error="BadInput" retry=fix\n'
     )
     assert said.err == ""
@@ -448,13 +448,13 @@ def test_the_dispatch_of_the_process_is_built_once_and_is_what_is_mounted(
             raise AssertionError("no call is made here")
 
         mounted: list[tuple[Dispatch, FastMCP]] = []
-        mount = Dispatch.mount
+        mount = Dispatch.mount_with
 
         def seen(self: Dispatch, mcp: FastMCP, *args: Any, **kwargs: Any) -> Any:
             mounted.append((self, mcp))
             return mount(self, mcp, *args, **kwargs)
 
-        monkeypatch.setattr(Dispatch, "mount", seen)
+        monkeypatch.setattr(Dispatch, "mount_with", seen)
         one, two = FastMCP("one"), FastMCP("two")
         assert host.register(one, never) is first.registry
         assert host.register(two, never) is first.registry

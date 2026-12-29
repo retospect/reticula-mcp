@@ -19,17 +19,14 @@ of the search's description that names the start call and the sentences of
 from __future__ import annotations
 
 import functools
-import math
 import os
 import re
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
-from typing import Any, Literal
+from dataclasses import dataclass
+from typing import Any, Literal, cast
 from uuid import uuid4
 
-import anyio
-from mcp import types
 from mcp.server.fastmcp import FastMCP
 from mcp_dispatch import (
     CREATE,
@@ -40,12 +37,11 @@ from mcp_dispatch import (
     Dispatch,
     DispatchError,
     Host,
+    MountOptions,
     Outcome,
     Registry,
     standard_tools,
 )
-from mcp_dispatch.command import render
-from mcp_dispatch.registry import repaired
 
 from reticula_mcp.accounts import Account
 from reticula_mcp.context import access_token_from_context
@@ -322,131 +318,37 @@ async def _authenticated(ctx: Any) -> bool:
     return bool(token and (token.subject or "").isdigit())
 
 
-def _request_host(ctx: Any, run: Callable[..., Awaitable[str]]) -> Host:
+async def _request_host(ctx: Any, run: Callable[..., Awaitable[str]]) -> Host:
     """One principal per request. The transaction rechecks the account,
     permissions, limits and locks for each item, just as for a single call.
     """
-    authenticated = anyio.from_thread.run(_authenticated, ctx)
+    authenticated = await _authenticated(ctx)
 
     def authorize(bound: Bound) -> None:
         if not authenticated:
             raise DispatchError(FORBIDDEN, "not authenticated")
 
-    def execute(bound: Bound) -> Outcome:
-        anyio.from_thread.check_cancelled()
-        return anyio.from_thread.run(_execute, ctx, run, bound)
+    async def execute(bound: Bound) -> Outcome:
+        return await _execute(ctx, run, bound)
 
     # Every signed-in user has the same tool catalogue. Access to individual
     # notes is determined in the database, never from their presence in help.
-    return Host(lambda tool, path: True, authorize, execute)
+    return Host(lambda tool, path: True, authorize, cast(Any, execute))
 
 
 def register(mcp: FastMCP, run: Callable[..., Awaitable[str]]) -> Registry:
     """Use dispatch's request factory and ordered outcomes with our transactions."""
     dispatcher = installed()
-    dispatcher.mount(
-        mcp, host=lambda ctx: _request_host(ctx, run), example_path=EXAMPLE_PATH
+
+    async def host(ctx: Any) -> Host:
+        return await _request_host(ctx, run)
+
+    options = MountOptions(
+        example_path=EXAMPLE_PATH,
+        write_batch="independent",
+        single_text=True,
+        direct_call_result="content",
+        max_concurrent_batches=16,
     )
-    _adapt_calls(mcp, dispatcher, run)
+    dispatcher.mount_with(mcp, host, options)
     return dispatcher.registry
-
-
-def _write_batch(
-    dispatcher: Dispatch,
-    params: types.CallToolRequestParams,
-    actor: Host,
-) -> types.ServerResult:
-    """Keep independent writes on MCP, with one principal for the batch.
-
-    Validate the outer envelope before doing anything. Sending each position
-    as a one-item batch also prevents a nested 'calls' from becoming a batch.
-    """
-    tool, arguments = params.name, params.arguments or {}
-    try:
-        batch = dispatcher.registry.batch(arguments, tool)
-    except DispatchError as exc:
-        results = [Outcome("refused", exc.render(), error=exc.code, retry="fix")]
-    else:
-        assert batch is not None
-        results = []
-        for item in batch.calls:
-            anyio.from_thread.check_cancelled()
-            results.extend(dispatcher.execute(tool, {"calls": [item]}, host=actor))
-        first = results[0]
-        if batch.repairs and isinstance(first.payload, str):
-            results[0] = replace(first, payload=repaired(batch.repairs, first.payload))
-    return _response(results)
-
-
-def _response(results: list[Outcome]) -> types.ServerResult:
-    """Apply the library's text budget and carry every decision on the wire."""
-    display = render(results)
-    return types.ServerResult(
-        types.CallToolResult(
-            content=[types.TextContent(type="text", text=display.text)],
-            structuredContent={"items": display.items},
-            isError=not display.success,
-        )
-    )
-
-
-def _adapt_calls(
-    mcp: FastMCP, dispatcher: Dispatch, run: Callable[..., Awaitable[str]]
-) -> None:
-    """Keep the text and in-process interfaces while adding wire outcomes."""
-    # dispatch prepares a batch in an AnyIO worker, then returns to the
-    # request loop. The server needs another worker for each transaction.
-    # Bound concurrent batches so they cannot occupy the entire worker pool.
-    handlers = mcp._mcp_server.request_handlers
-    dispatch_call = handlers[types.CallToolRequest]
-    capacity = anyio.CapacityLimiter(1)
-    registry = dispatcher.registry
-
-    async def call(request: types.CallToolRequest) -> types.ServerResult:
-        if request.params.name not in registry.tools:
-            return await dispatch_call(request)
-        workers = anyio.to_thread.current_default_thread_limiter().total_tokens
-        if workers < 2:
-            error = ReticulaError(UNAVAILABLE, "no transaction worker available")
-            return _response([Outcome("failed", error.render(), error=UNAVAILABLE)])
-        capacity.total_tokens = math.inf if workers == math.inf else int(workers // 2)
-        async with capacity:
-            params = request.params
-            if registry.tools[params.name].writes and "calls" in (
-                params.arguments or {}
-            ):
-                ctx = mcp.get_context()
-                response = await anyio.to_thread.run_sync(
-                    lambda: _write_batch(dispatcher, params, _request_host(ctx, run))
-                )
-            else:
-                response = await dispatch_call(request)
-        # Keep the existing single-call text for clients that only read text.
-        # Batches and uncertain writes keep dispatch's complete decision text.
-        if isinstance(response.root, types.CallToolResult):
-            _single_text(response.root)
-        return response
-
-    handlers[types.CallToolRequest] = call
-
-    # Dispatch 1 returns a CallToolResult to in-process callers. FastMCP's
-    # call_tool contract and existing Reticule clients expect content blocks.
-    mounted = mcp.call_tool
-
-    async def direct(name: str, arguments: dict[str, Any]) -> Any:
-        result = await mounted(name, arguments)
-        if name in registry.tools and isinstance(result, types.CallToolResult):
-            return result.content
-        return result
-
-    setattr(mcp, "call_tool", direct)
-
-
-def _single_text(result: types.CallToolResult) -> None:
-    """Keep receipts in structuredContent without changing established replies."""
-    items = (result.structuredContent or {}).get("items", [])
-    if len(items) != 1 or items[0]["status"] == "unknown":
-        return
-    text = items[0]["payload"]
-    if isinstance(text, str) and text:
-        result.content[0] = types.TextContent(type="text", text=text)

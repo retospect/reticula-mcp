@@ -300,10 +300,14 @@ def test_calls_help_and_refusals_over_mcp(fresh_db_url, monkeypatch):
         async def say(session, tool, arguments):
             result = await session.call_tool(tool, arguments)
             (item,) = result.structuredContent["items"]
-            assert item["payload"] == result.content[0].text
+            text = result.content[0].text
+            if item["receipt"] is None and item["retry"] == "none":
+                assert item["payload"] == text
+            else:
+                assert text.startswith(item["payload"])
             assert result.isError == (item["status"] in {"refused", "failed"})
             assert bool(item["receipt"]) == (item["status"] == "committed")
-            return result.content[0].text
+            return item["payload"]
 
         async def work(session, init):
             out = {}
@@ -329,7 +333,7 @@ def test_calls_help_and_refusals_over_mcp(fresh_db_url, monkeypatch):
         assert out["bad"].startswith(
             "[error:BadInput] reticula/put: unknown argument `txt`"
         )
-        assert "hint: reticula/put(text=" in out["bad"]
+        assert "next: reticula/put(text=" in out["bad"]
         assert out["none"].startswith("[error:NotFound] no package 'pcb'")
         assert count(fresh_db_url, "record") == records
 
@@ -423,9 +427,10 @@ def test_concurrent_calls_keep_their_own_account_and_can_finish(fresh_db_url):
             workers.total_tokens = 4
             async with asyncio.timeout(15):
                 await asyncio.gather(*(profile(*p) for p in people * 6))
+            # Native async Host avoids nested worker threads: even a single worker finishes.
             workers.total_tokens = 1
-            blocks = await mcp.call_tool("get", {"path": "reticula/profile"})
-            assert blocks[0].text.startswith("[error:Unavailable]")
+            async with asyncio.timeout(15):
+                await profile(*people[0])
 
         asyncio.run(exercise())
     finally:
@@ -623,10 +628,14 @@ def test_a_search_goes_through_the_search_tool_and_takes_no_path(fresh_db_url):
         async def say(session, tool, arguments):
             result = await session.call_tool(tool, arguments)
             (item,) = result.structuredContent["items"]
-            assert item["payload"] == result.content[0].text
+            text = result.content[0].text
+            if item["receipt"] is None and item["retry"] == "none":
+                assert item["payload"] == text
+            else:
+                assert text.startswith(item["payload"])
             assert result.isError == (item["status"] in {"refused", "failed"})
             assert bool(item["receipt"]) == (item["status"] == "committed")
-            return result.content[0].text
+            return item["payload"]
 
         async def work(session, init):
             out = {}
@@ -713,7 +722,8 @@ def test_the_search_as_a_path_is_refused_and_the_hint_names_the_call(fresh_db_ur
         assert text == (
             "[error:BadInput] the search is a tool of its own, `search`, not a path"
             f" of `{name}`\n"
-            'hint: nothing was done; send search {"q": "", "t": "hub"}'
+            'next: nothing was done; send search {"q": "", "t": "hub"}\n'
+            '[1] refused error="BadInput" retry=fix'
         )
     assert tool == "search" and "Dogs" in found and "[error:" not in found
     assert (
@@ -721,10 +731,11 @@ def test_the_search_as_a_path_is_refused_and_the_hint_names_the_call(fresh_db_ur
         == on_search[1]
         == (
             "[error:BadInput] the `search` tool takes no path\n"
-            'hint: nothing was done; send search {"q": "", "t": "hub"}'
+            'next: nothing was done; send search {"q": "", "t": "hub"}\n'
+            '[1] refused error="BadInput" retry=fix'
         )
     )
-    form = 'hint: {"calls": [{"q": "<words>", ...}, ...]}'
+    form = 'next: {"calls": [{"q": "<words>", ...}, ...]}\n[1] refused error="BadInput" retry=fix'
     assert on_search[2] == (
         f'[error:BadInput] "calls" is a list of one or more calls\n{form}'
     )
@@ -827,7 +838,8 @@ def test_an_unknown_skill_is_not_found_not_an_internal_error(fresh_db_url):
     # the dispatcher's own refusal, raised inside the call, reads as any other
     assert asked == (
         "[error:NotFound] no skill is called 'nope'\n"
-        'hint: get {"path": "skill/list"} lists them'
+        'hint: get {"path": "skill/list"} lists them\n'
+        '[1] refused error="NotFound" retry=fix'
     )
     # the six how-to guides of the shipped plugin, then the call that reads one
     lines = listed.splitlines()

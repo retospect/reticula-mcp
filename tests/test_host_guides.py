@@ -5,11 +5,11 @@ loaded, and with the model files of the notes' embedder."""
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from mcp_dispatch import _skill_meaning as meaning
-from mcp_dispatch import command
+from mcp_dispatch import command, skills
 
 from reticula_mcp import host
 
@@ -17,18 +17,21 @@ NO_MATCH = 'No skill matches.\nnext: get {"path": "skill/list"} lists them all'
 
 
 @pytest.fixture
-def loads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+def loads() -> Iterator[list[str]]:
     """Where the library looked for the model, once for each time it loaded
     one. The model it gets finds every text as close as any other."""
     seen: list[str] = []
 
-    def load() -> meaning._Embed:
-        seen.append(os.environ.get("FASTEMBED_CACHE_PATH", ""))
-        return lambda texts: [[1.0, 0.0] for _ in texts]
+    def embed(texts: list[str]) -> list[list[float]]:
+        if not seen:
+            seen.append(os.environ.get("FASTEMBED_CACHE_PATH", ""))
+        return [[1.0, 0.0] for _ in texts]
 
-    monkeypatch.setattr(meaning, "_runtime", meaning._Runtime())
-    monkeypatch.setattr(meaning, "_load", load)
-    return seen
+    skills.configure_meaning(embedder=embed)
+    try:
+        yield seen
+    finally:
+        skills.reset_meaning()
 
 
 def guides(q: str) -> str:

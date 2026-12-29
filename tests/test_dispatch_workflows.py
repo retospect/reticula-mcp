@@ -4,8 +4,7 @@ from contextlib import contextmanager
 from uuid import uuid4
 
 import pytest
-from mcp_dispatch import check
-from mcp_dispatch.dispatch import local_host
+from mcp_dispatch import check, local_host
 
 from reticula_mcp import accounts, host
 from reticula_mcp.db import connect

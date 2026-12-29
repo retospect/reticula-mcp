@@ -232,7 +232,7 @@ def test_the_server_opens_a_call_for_tools_that_read_and_never_for_one_that_writ
             ),
         ):
             # "ok" is the stand-in's answer: the call reached the handler
-            assert call(live, token, tool, **args) == "ok", tool
+            assert call(live, token, tool, **args).splitlines()[0] == "ok", tool
     assert asked == {
         "start": 1,
         "profile": 1,

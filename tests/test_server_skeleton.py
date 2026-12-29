@@ -195,5 +195,8 @@ def test_handler_sees_the_right_viewer_and_errors_render(live, monkeypatch):
     ok_b, _, _ = run_mcp(live, tb, work)
     assert ok_a == f"hello @{a.handle}" and ok_b == f"hello @{b.handle}"
     assert seen == [(a.handle, a.person_id), (b.handle, b.person_id)]
-    assert err == "[error:NotFound] nothing here\nhint: try something else"
+    assert (
+        err
+        == '[error:NotFound] nothing here\nhint: try something else\n[1] refused error="NotFound" retry=fix'
+    )
     assert internal.startswith("[error:Internal]") and "secret" not in internal
