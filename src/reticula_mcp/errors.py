@@ -27,7 +27,7 @@ class ReticulaError(Exception):
     """A failure the caller (an LLM) should see as text.
 
     ``code`` is one of :data:`CODES` (lanes may add more, CamelCase).
-    Rendered as ``[error:<code>] <message>`` plus an optional ``hint:`` line.
+    Rendered as ``[error:<code>] <message>`` plus an optional ``next:`` line.
     """
 
     def __init__(self, code: str, message: str, hint: str | None = None) -> None:
@@ -39,7 +39,7 @@ class ReticulaError(Exception):
     def render(self) -> str:
         text = f"[error:{self.code}] {self.message}"
         if self.hint:
-            text += f"\nhint: {self.hint}"
+            text += f"\nnext: {self.hint}"
         return text
 
 

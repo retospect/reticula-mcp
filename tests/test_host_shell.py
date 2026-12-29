@@ -483,3 +483,49 @@ def test_the_tools_of_a_mounted_server_are_the_five() -> None:
     tools = asyncio.run(mcp.list_tools())
     assert [t.name for t in tools] == ["get", "search", "create", "destroy", "share"]
     assert sorted(registry.skills) == [name for name, _ in host.guides()]
+
+
+def test_errors_use_unified_next_label_and_external_task_cancel_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ReticulaError matches mcp-dispatch's `next:` label and external Task.cancel propagates."""
+    err = ReticulaError("NotFound", "missing", hint="try list")
+    assert err.render() == "[error:NotFound] missing\nnext: try list"
+    assert "`next:`" in host.INSTRUCTIONS and "`hint:`" not in host.INSTRUCTIONS
+
+    started: list[str] = []
+    entered = asyncio.Event()
+
+    async def authed(_ctx: Any) -> bool:
+        return True
+
+    async def slow_run(ctx: Any, handler: Any, *, write: bool, **params: Any) -> str:
+        started.append(str(params.get("text")))
+        entered.set()
+        await asyncio.sleep(10)
+        return "done"
+
+    monkeypatch.setattr(host, "_authenticated", authed)
+    mcp = FastMCP("reticula-cancel")
+    host.register(mcp, slow_run)
+
+    async def scenario() -> None:
+        task = asyncio.create_task(
+            mcp.call_tool(
+                "create",
+                {
+                    "calls": [
+                        {"path": "reticula/put", "text": "one"},
+                        {"path": "reticula/put", "text": "two"},
+                    ]
+                },
+            )
+        )
+        await entered.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelled()
+        assert started == ["one"]
+
+    asyncio.run(scenario())

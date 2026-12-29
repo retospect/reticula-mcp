@@ -9,8 +9,10 @@ keep their URL, credentials and arguments. No data migration is needed.
 
 The HTTP response contains text and an ordered `structuredContent.items`
 array. Read the status of each item. The server can return a successful note
-whose text happens to begin with `[error:`. A single confirmed call keeps its
-original text. A batch or an uncertain write also shows decisions in the text.
+whose text happens to begin with `[error:`. A single read keeps its original
+text. Single confirmed writes, retryable refusals, uncertain writes, and
+batches preserve their decision, receipt, and retry lines in the text
+alongside `structuredContent.items`.
 
 | Status | Meaning | What to do |
 | --- | --- | --- |
@@ -42,17 +44,19 @@ with a failure.
 
 ## Host integration
 
-Each request gets a fresh `Host`. Authentication comes from the current MCP
-context. The server checks the account, permissions, locks, limits and
-activity separately inside each call. Successful text carries a private
-type marker through the transaction boundary. Only the server's own error
-envelope is decoded as an error.
+Each request gets a fresh `Host` mounted via `Dispatch.mount_with` with
+`MountOptions(example_path=EXAMPLE_PATH, write_batch="independent", single_text=True, direct_call_result="content", max_concurrent_batches=16)`.
+Authentication comes from the current MCP context. The server checks the
+account, permissions, locks, limits and activity separately inside each call.
+Successful text carries a private type marker through the transaction
+boundary. Only the server's own error envelope is decoded as an error.
 
-Dispatch runs synchronous callbacks in AnyIO workers. Each transaction also
-uses a worker, so admission is limited to half the available pool. A pool of
-one refuses requests promptly. The adapter uses the SDK's request handlers
-and restores the in-process FastMCP content-block interface. Exercise both
-interfaces when upgrading either dependency.
+Both the request factory and the per-item executor are native `async def`
+callbacks, so dispatch does not occupy extra AnyIO worker threads for
+orchestration and concurrent calls complete cleanly even on a 1-worker pool.
+`direct_call_result="content"` preserves the in-process FastMCP content-block
+interface alongside the wire MCP protocol. Exercise both interfaces when
+upgrading either dependency.
 
 ## Read-only note templates
 

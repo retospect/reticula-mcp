@@ -838,7 +838,7 @@ def test_an_unknown_skill_is_not_found_not_an_internal_error(fresh_db_url):
     # the dispatcher's own refusal, raised inside the call, reads as any other
     assert asked == (
         "[error:NotFound] no skill is called 'nope'\n"
-        'hint: get {"path": "skill/list"} lists them\n'
+        'next: get {"path": "skill/list"} lists them\n'
         '[1] refused error="NotFound" retry=fix'
     )
     # the six how-to guides of the shipped plugin, then the call that reads one
