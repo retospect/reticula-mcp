@@ -20,9 +20,9 @@ from reticula_mcp import refusal
 
 STYLE = """
 :root{color-scheme:light dark;--fg:#1b1f23;--bg:#fff;--mut:#59636e;--line:#c9d1d9;\
---acc:#0b57d0;--err:#b3261e}
+--acc:#146353;--err:#b3261e}
 @media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--bg:#0d1117;--mut:#9aa4af;\
---line:#30363d;--acc:#7aa7ff;--err:#ff8a80}}
+--line:#30363d;--acc:#69d9bb;--err:#ff8a80}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);\
 font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -40,7 +40,7 @@ padding:.7rem;font:inherit;color:inherit;background:transparent;\
 border:1px solid var(--line);border-radius:.5rem}
 input:focus{outline:2px solid var(--acc);outline-offset:1px}
 button{width:100%;margin-top:1.2rem;padding:.8rem;font:inherit;font-weight:600;\
-color:#fff;background:var(--acc);border:0;border-radius:.5rem;cursor:pointer}
+color:var(--bg);background:var(--acc);border:0;border-radius:.5rem;cursor:pointer}
 .err{color:var(--err);border:1px solid var(--err);border-radius:.5rem;\
 padding:.6rem .8rem;margin:1rem 0}
 code{font-size:.9em;word-break:break-all}
@@ -99,7 +99,7 @@ def gone_page() -> HTMLResponse:
     return respond(
         _shell(
             "Link expired",
-            "<h1>Reticula</h1><p>This sign-in link has expired or was already used.</p>"
+            "<h1>Reticule</h1><p>This sign-in link has expired or was already used.</p>"
             '<p class="mut">Go back to your assistant and connect again.</p>',
         ),
         400,
@@ -112,7 +112,7 @@ def opened_elsewhere_page() -> HTMLResponse:
     return respond(
         _shell(
             "Already open",
-            "<h1>Reticula</h1><p>This sign-in link is already open in another"
+            "<h1>Reticule</h1><p>This sign-in link is already open in another"
             " browser or window.</p>"
             '<p class="mut">Finish there, or go back to your assistant and connect'
             " again.</p>",
@@ -128,7 +128,7 @@ def expired_page(handle: str) -> HTMLResponse:
     return respond(
         _shell(
             "Reload",
-            "<h1>Reticula</h1>"
+            "<h1>Reticule</h1>"
             f'<p class="err" role="alert">{escape(MESSAGES["expired"])}</p>'
             f'<p><a href="{escape(link)}">Reload</a></p>',
         ),
@@ -196,7 +196,7 @@ def sign_in_page(
         )
     who, warning = _receiver(redirect_uri, known_hosts)
     body = (
-        "<h1>Reticula</h1>"
+        "<h1>Reticule</h1>"
         f"<p>After you sign in, {who} gets access to your notes.</p>"
         f'<p class="mut">It calls itself \u201c{escape(client_name)}\u201d (that name '
         "is chosen by the application, not checked by this server).</p>"
@@ -206,7 +206,7 @@ def sign_in_page(
         f"{tabs}{banner}{form}"
         '<p class="mut">You can revoke the connection later.</p>'
     )
-    return respond(_shell("Connect to Reticula", body), status)
+    return respond(_shell("Connect to Reticule", body), status)
 
 
 def _receiver(redirect_uri: str, known_hosts: tuple[str, ...]) -> tuple[str, str]:

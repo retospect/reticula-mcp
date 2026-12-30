@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 
-from reticula_mcp.calls import call
 from reticula_mcp.db.pool import Conn
 from reticula_mcp.web.html import e
 
@@ -123,9 +122,6 @@ def _items(
     return "".join(out)
 
 
-_PUBLISH = call("share", hub="<hub>", person="public", mode="read")
-
-
 def body(conn: Conn, *, max_rows: int = MAX_ROWS) -> str:
     roots, children, entries = load(conn)
     intro = (
@@ -133,9 +129,9 @@ def body(conn: Conn, *, max_rows: int = MAX_ROWS) -> str:
         "<p>Hubs their owners made public, with the titles of the owner's own"
         " notes in them. Only titles and ids are shown. The text of a note is"
         " read only by the people its owner shared the hub with.</p>\n"
-        '<p class="small">An owner makes a hub public by asking their assistant,'
-        f" which calls <code>{e(_PUBLISH)}</code>, and takes it off with"
-        " <code>&quot;mode&quot;: &quot;none&quot;</code>.</p>\n"
+        '<p class="small">If you own a hub, ask your assistant to list it publicly'
+        " or remove it from this page."
+        ' <a href="/tools#skills">Learn about sharing a hub</a>.</p>\n'
     )
     if not roots:
         return intro + "<p>No hub is public on this server yet.</p>"

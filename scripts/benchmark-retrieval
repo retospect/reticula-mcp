@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Measure synthetic note context on a disposable migrated Reticule Compose stack.
+
+From deploy/ with db running and the app image built (BAAI/bge-base-en-v1.5):
+  docker compose run --rm --no-deps -T app python - < ../scripts/benchmark-retrieval > replies.json
+  uv run --no-project --with tiktoken==0.12.0 python ../scripts/benchmark-retrieval count < replies.json
+
+The transaction rolls back. The two output files only contain synthetic data.
+New runs can differ slightly because signed note identifiers are random.
+"""
+
+import json
+import random
+import secrets
+import statistics
+import sys
+
+SIZES = (66, 200, 500, 750, 1000)
+PAIRS = [
+    ("Why did we choose SQLite?", "We chose SQLite so the field app works offline."),
+    ("What colour did we pick for warnings?", "Warnings use amber in the field app."),
+    (
+        "Which file format should exports use?",
+        "Exports use CSV for spreadsheet compatibility.",
+    ),
+    ("How long are drafts retained?", "Drafts stay on the device for seven days."),
+    (
+        "Where are the onboarding sketches?",
+        "Onboarding sketches are in the green folder.",
+    ),
+    ("When is the design review?", "The design review is on Thursday morning."),
+    ("Who owns the sync queue?", "Mira owns the sync queue for field reports."),
+    ("What is our retry policy?", "Retry failed uploads twice, then ask the user."),
+    (
+        "What should happen with duplicate names?",
+        "Keep both files and add a suffix for duplicate names.",
+    ),
+    ("What is the launch codename?", "The launch codename is Juniper."),
+]
+
+
+def notes():
+    rng = random.Random(42)
+    corpus = [text for _, text in PAIRS]
+    while len(corpus) < max(SIZES):
+        project = rng.choice(("Orchard", "Harbour", "Atlas", "Studio", "Lighthouse"))
+        item = rng.choice(
+            (
+                "icon",
+                "header",
+                "address book",
+                "menu",
+                "map",
+                "calendar",
+                "toolbar",
+                "report",
+            )
+        )
+        action = rng.choice(
+            ("align", "rename", "test", "document", "polish", "translate")
+        )
+        corpus.append(
+            f"{project} issue {len(corpus) + 1} — {action} the {item} before the next release."
+        )
+    return corpus
+
+
+def retrieve():
+    from reticula_mcp import accounts, keystore
+    from reticula_mcp.config import Settings
+    from reticula_mcp.db import connect
+    from reticula_mcp.graph.api import create_atom
+    from reticula_mcp.search.embedder import get_embedder
+    from reticula_mcp.search.handlers import search
+
+    settings = Settings.from_env()
+    keystore.configure(settings.key_file)
+    engine = get_embedder(settings)
+    engine.load()
+    corpus = notes()
+    rows = []
+    with connect(settings.database_url) as conn, conn.transaction(force_rollback=True):
+        viewer = accounts.create_account(
+            conn,
+            "bench-" + secrets.token_hex(6) + "@example.com",
+            secrets.token_urlsafe(24),
+        )
+        done = 0
+        for size in SIZES:
+            for text in corpus[done:size]:
+                create_atom(conn, viewer, kind="note", text=text)
+            done = size
+            n = conn.execute(
+                "SELECT count(*) AS n FROM embedding e JOIN node n ON n.id=e.node_id WHERE n.author_account_id=%s AND n.kind='note' AND e.model=%s",
+                (viewer.id, engine.model),
+            ).fetchone()["n"]
+            if n != size:
+                raise RuntimeError(f"Only {n} of {size} embeddings ready")
+            replies = [
+                search(conn, viewer, query=q, kind="note", limit=5) for q, _ in PAIRS
+            ]
+            if any("matching by meaning is" in reply for reply in replies):
+                raise RuntimeError("Semantic search unavailable")
+            rows.append(dict(size=size, replies=replies))
+            print("Measured", size, file=sys.stderr)
+    return dict(model=settings.embed_model, rows=rows)
+
+
+def count(raw):
+    import tiktoken
+
+    encoding = tiktoken.get_encoding("cl100k_base")
+    corpus = notes()
+    first = raw["rows"][0]
+    sample = first["replies"][0]
+    raw["example"] = {
+        "notes": corpus[: first["size"]],
+        "reply": sample,
+        "same_reply_at_all_sizes": all(
+            row["replies"][0] == sample for row in raw["rows"]
+        ),
+    }
+    for row in raw["rows"]:
+        replies = row.pop("replies")
+        lengths = [len(encoding.encode(text)) for text in replies]
+        row.update(
+            reply_tokens=lengths,
+            median_reply=statistics.median(lengths),
+            full_notes=len(encoding.encode("\n".join(corpus[: row["size"]]))),
+            matches=[
+                text in reply for reply, (_, text) in zip(replies, PAIRS, strict=True)
+            ],
+        )
+    return dict(encoding=encoding.name, limit=5, questions=PAIRS, **raw)
+
+
+if __name__ == "__main__":
+    print(
+        json.dumps(
+            count(json.load(sys.stdin)) if sys.argv[1:] == ["count"] else retrieve(),
+            indent=2,
+        )
+    )

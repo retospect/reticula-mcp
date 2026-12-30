@@ -1,0 +1,35 @@
+# Use with compose.yaml and compose.source.yaml on a host with ports 80 and 443 free.
+services:
+  app:
+    environment:
+      RETICULA_KNOWN_CLIENTS: claude.ai,claude.com,www.perplexity.ai,enterprise.perplexity.ai,chatgpt.com,antigravity.google,vscode.dev
+      RETICULA_PUBLIC_URL: https://reticule.tech
+      RETICULA_TRUSTED_PROXIES: 172.31.88.10
+  proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      default:
+        ipv4_address: 172.31.88.10
+    environment:
+      LEGACY_HTTPS: "${RETICULE_REDIRECT_OLD:+, reticula.to, www.reticula.to}"
+      LEGACY_HTTP: "${RETICULE_REDIRECT_OLD:+, http://reticula.to, http://www.reticula.to}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./reticule/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./reticule/reticule-source.tar.gz:/srv/reticule-source.tar.gz:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+volumes:
+  caddy-data:
+  caddy-config:

@@ -37,7 +37,7 @@ classifiers = [
 dependencies = [
     "mcp>=1.30,<2",
     # The dispatcher behind the five tools: paths, plugins, help, the search.
-    "mcp-dispatch[mcp]>=0.2.0,<0.3",
+    "mcp-dispatch[mcp,meaning]>=1.3.0,<2",
     "psycopg[binary,pool]>=3.3.6",
     "pgvector>=0.4",
     "cryptography>=46.0.7",
@@ -49,9 +49,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The search lane's local embedder. Since mcp-dispatch 0.2.0 fastembed comes
-# with the library in every install; the extra stays so that
-# `reticula-mcp[fastembed]` keeps its meaning.
+# Dispatch includes the local embedder. Keep the extra for existing installs.
 fastembed = ["fastembed>=0.4"]
 
 [project.scripts]
@@ -64,6 +62,8 @@ reticula = "reticula_mcp.plugins.reticula:Reticula"
 
 [dependency-groups]
 dev = [
+    # The package checker requires a major pin. The runtime sets the release range.
+    "mcp-dispatch[dev]==1.*",
     "pytest>=8",
     "pytest-timeout>=2.3",
     "httpx>=0.27",
@@ -71,12 +71,13 @@ dev = [
     "mypy>=1.13",
 ]
 
-# What `uv run mcp-dispatch check | update | help <path> | call ...` looks at.
+# What `uv run mcp-dispatch check | help <path> | call ...` looks at.
 # `call` is what an action gets when it is called from a shell:
 # RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start
 [tool.mcp-dispatch]
-host = "reticula_mcp.host:dispatch"
-contract = "tests/contract/actions.json"
+host = "reticula_mcp.host:installed"
+group = "reticula.plugins"
+scenarios = "tests.test_dispatch_workflows:provider"
 call = "reticula_mcp.host:shell"
 
 [project.urls]
@@ -145,4 +146,96 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 timeout = 120
-markers = ["db: needs the real Postgres (all tests do; informational)"]
+markers = [
+    "db: needs the real Postgres (all tests do; informational)",
+    "contract: uses a real service, process or network",
+]
+
+# Imports point down. The existing account/bootstrap and search/read cycles
+# are confined to the legacy files below. The host has no exceptions.
+[tool.mcp-dispatch.standard]
+layers = [
+    ["cli", "plugins.reticula"],
+    ["search.handlers", "server"],
+    ["auth.account_web", "content.handlers"],
+    ["account_admin", "graph.handlers"],
+    ["graph.api", "graph.cli"],
+    ["auth", "graph.materialize", "host", "search.read"],
+    [
+        "auth.authorize", "auth.registration", "auth.signin", "content.people",
+        "resolve", "search.groups", "search.hooks", "search.recent",
+    ],
+    [
+        "auth.cli", "auth.provider", "content.cli", "search.cli", "search.find",
+        "search.render", "search.worker",
+    ],
+    [
+        "auth.grants", "content.debug", "content.hooks", "search.handles",
+        "search.index", "search.rows",
+    ],
+    [
+        "auth.config", "auth.verification", "content.bootstrap", "context",
+        "permissions", "records", "settings",
+    ],
+    ["accounts", "activity"],
+    ["format", "requestlog", "web.pages"],
+    [
+        "auth.metadata", "auth.netaddr", "format.envelope", "readlimit",
+        "search.embedder", "web.texts",
+    ],
+    [
+        "auth.page", "auth.throttle", "auth.websession", "config", "connection", "db",
+        "format.address", "format.signing", "format.text", "graph.access",
+        "graph.paper", "keystore", "public", "web.connectors", "web.guide", "web.hubs",
+        "web.results", "web.slides",
+    ],
+    [
+        "auth.passwords", "auth.web", "calls", "content", "db.migrate", "db.pool",
+        "errors", "format.encoding", "graph", "handle_words", "plugins", "refusal",
+        "seams", "search", "search.rank_fusion", "web", "web.html", "web.stories",
+    ],
+    ["web.assets", "web.examples"],
+]
+
+# First adoption on top of 5e506d1. Compare against that revision to check
+# that no listed file grew or acquired a new problem. Remove fixed entries.
+[tool.mcp-dispatch.standard.legacy]
+files = [
+    "src/reticula_mcp/account_admin.py",
+    "src/reticula_mcp/accounts.py",
+    "src/reticula_mcp/activity.py",
+    "src/reticula_mcp/auth/account_web.py",
+    "src/reticula_mcp/auth/grants.py",
+    "src/reticula_mcp/auth/page.py",
+    "src/reticula_mcp/auth/provider.py",
+    "src/reticula_mcp/auth/registration.py",
+    "src/reticula_mcp/auth/signin.py",
+    "src/reticula_mcp/cli.py",
+    "src/reticula_mcp/config.py",
+    "src/reticula_mcp/content/bootstrap.py",
+    "src/reticula_mcp/content/handlers.py",
+    "src/reticula_mcp/content/people.py",
+    "src/reticula_mcp/format/envelope.py",
+    "src/reticula_mcp/graph/access.py",
+    "src/reticula_mcp/graph/api.py",
+    "src/reticula_mcp/graph/handlers.py",
+    "src/reticula_mcp/graph/materialize.py",
+    "src/reticula_mcp/handle_words.py",
+    "src/reticula_mcp/plugins/reticula/__init__.py",
+    "src/reticula_mcp/records.py",
+    "src/reticula_mcp/requestlog.py",
+    "src/reticula_mcp/resolve.py",
+    "src/reticula_mcp/search/find.py",
+    "src/reticula_mcp/search/groups.py",
+    "src/reticula_mcp/search/handlers.py",
+    "src/reticula_mcp/search/read.py",
+    "src/reticula_mcp/search/recent.py",
+    "src/reticula_mcp/search/render.py",
+    "src/reticula_mcp/server.py",
+    "src/reticula_mcp/web/connectors.py",
+    "src/reticula_mcp/web/pages.py",
+    "src/reticula_mcp/web/results.py",
+    "src/reticula_mcp/web/slides.py",
+    "src/reticula_mcp/web/stories.py",
+]
+units = { reticula-mcp = ["size.unit"] }

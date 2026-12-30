@@ -55,7 +55,7 @@ MAX_FORM = 8 * 1024
 
 def _respond(title: str, body: str, status: int = 200) -> HTMLResponse:
     return HTMLResponse(
-        frame(f"{title} · Reticula", body, path="/account"),
+        frame(f"{title} · Reticule", body, path="/account"),
         status_code=status,
         headers=HEADERS,
     )
@@ -660,7 +660,7 @@ def routes(settings: Settings, db: Database) -> list[Route]:
             media_type="application/zip",
             headers={
                 **HEADERS,
-                "Content-Disposition": f'attachment; filename="reticula-{account.handle}.zip"',
+                "Content-Disposition": f'attachment; filename="reticule-{account.handle}.zip"',
             },
         )
 

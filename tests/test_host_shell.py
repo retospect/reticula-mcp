@@ -204,7 +204,7 @@ def test_without_an_account_named_no_call_is_made(
             pytest.fail("a call was made as nobody")
     assert refused.value.render() == (
         "[error:BadInput] RETICULA_AS is not set: a call is made as an account\n"
-        "hint: RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start"
+        "next: RETICULA_AS=me@example.com uv run mcp-dispatch call get reticula/start"
     )
     assert host.AS == "RETICULA_AS"
 
@@ -268,7 +268,7 @@ def test_a_missing_setting_is_refused_with_its_hint(
             pytest.fail("a call was made without a database")
     assert refused.value.render() == (
         "[error:BadInput] RETICULA_DATABASE_URL is not set.\n"
-        "hint: e.g. postgresql://user:pass@localhost:5432/reticula"
+        "next: e.g. postgresql://user:pass@localhost:5432/reticula"
     )
 
 
@@ -304,11 +304,11 @@ def shell(db: str, monkeypatch: pytest.MonkeyPatch) -> str:
     names the host and what a call gets, and Ada as the caller."""
     monkeypatch.chdir(ROOT)
     monkeypatch.setenv(host.AS, "ada@example.com")
-    assert dispatch_cli.settings() == {
-        "host": "reticula_mcp.host:dispatch",
-        "contract": "tests/contract/actions.json",
-        "call": "reticula_mcp.host:shell",
-    }
+    settings = dispatch_cli.settings()
+    assert settings["host"] == "reticula_mcp.host:installed"
+    assert settings["group"] == host.GROUP
+    assert settings["call"] == "reticula_mcp.host:shell"
+    assert dispatch_cli.gone(settings) == []
     return db
 
 
@@ -355,6 +355,7 @@ def test_the_command_line_writes_a_note_and_prints_its_id(
 def test_the_command_line_prints_a_refusal_and_returns_1(
     shell: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """A refused shell call includes the reason, retry advice and failure code."""
     # an id of the right form that is nobody's
     assert dispatch_cli.main(["call", "get", "reticula/get", "ref=0123456789ab"]) == 1
     said = capsys.readouterr()
@@ -365,7 +366,8 @@ def test_the_command_line_prints_a_refusal_and_returns_1(
     said = capsys.readouterr()
     assert said.out == (
         "[error:BadInput] cannot read 'nosuchid' as a reference\n"
-        "hint: use a full address (ret:...) or the last 6+ hex characters of its id\n"
+        "next: use a full address (ret:...) or the last 6+ hex characters of its id\n"
+        '[1] refused error="BadInput" retry=fix\n'
     )
     assert said.err == ""
     # a refused write leaves nothing behind
@@ -382,6 +384,7 @@ def test_the_command_line_prints_a_refusal_and_returns_1(
 def test_the_command_line_says_who_is_missing(
     shell: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A missing or unknown caller is refused before a note can be read."""
     monkeypatch.delenv(host.AS)
     assert dispatch_cli.main(["call", "get", "reticula/start"]) == 1
     assert capsys.readouterr().out.startswith(
@@ -389,15 +392,19 @@ def test_the_command_line_says_who_is_missing(
     )
     monkeypatch.setenv(host.AS, "@nobody")
     assert dispatch_cli.main(["call", "get", "reticula/start"]) == 1
-    assert capsys.readouterr().out == "[error:NotFound] no such person '@nobody'\n"
+    assert capsys.readouterr().out == (
+        "[error:NotFound] no such person '@nobody'\n"
+        '[1] refused error="NotFound" retry=fix\n'
+    )
     monkeypatch.setenv(host.AS, "@ada")
     assert dispatch_cli.main(["call", "get", "reticula/start"]) == 0
     assert capsys.readouterr().out.startswith("Account: @ada (person p")
 
 
-def test_several_calls_from_the_command_line_each_stand_alone(
+def test_native_dispatch_cli_stops_writes_after_a_refusal(
     shell: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """The upstream CLI reports which writes ran and which never started."""
     code = dispatch_cli.main(
         [
             "call",
@@ -409,10 +416,11 @@ def test_several_calls_from_the_command_line_each_stand_alone(
     )
     out = capsys.readouterr().out
     assert code == 1, out
-    assert out.startswith("3 calls, each on its own: 2 ok, 1 failed (2).")
+    assert out.startswith('[1] committed receipt="local-')
+    assert '[2] refused error="NotFound" retry=fix' in out
     assert "[error:NotFound] " in out
-    # the refused one rolled back alone; the others are committed
-    assert [n["text"] for n in notes(shell)] == ["one", "three"]
+    assert "[3] unstarted retry=none" in out
+    assert [n["text"] for n in notes(shell)] == ["one"]
 
 
 # ------------------------------------------------- the Dispatch of the process
@@ -440,13 +448,13 @@ def test_the_dispatch_of_the_process_is_built_once_and_is_what_is_mounted(
             raise AssertionError("no call is made here")
 
         mounted: list[tuple[Dispatch, FastMCP]] = []
-        mount = Dispatch.mount
+        mount = Dispatch.mount_with
 
         def seen(self: Dispatch, mcp: FastMCP, *args: Any, **kwargs: Any) -> Any:
             mounted.append((self, mcp))
             return mount(self, mcp, *args, **kwargs)
 
-        monkeypatch.setattr(Dispatch, "mount", seen)
+        monkeypatch.setattr(Dispatch, "mount_with", seen)
         one, two = FastMCP("one"), FastMCP("two")
         assert host.register(one, never) is first.registry
         assert host.register(two, never) is first.registry
@@ -475,3 +483,49 @@ def test_the_tools_of_a_mounted_server_are_the_five() -> None:
     tools = asyncio.run(mcp.list_tools())
     assert [t.name for t in tools] == ["get", "search", "create", "destroy", "share"]
     assert sorted(registry.skills) == [name for name, _ in host.guides()]
+
+
+def test_errors_use_unified_next_label_and_external_task_cancel_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ReticulaError matches mcp-dispatch's `next:` label and external Task.cancel propagates."""
+    err = ReticulaError("NotFound", "missing", hint="try list")
+    assert err.render() == "[error:NotFound] missing\nnext: try list"
+    assert "`next:`" in host.INSTRUCTIONS and "`hint:`" not in host.INSTRUCTIONS
+
+    started: list[str] = []
+    entered = asyncio.Event()
+
+    async def authed(_ctx: Any) -> bool:
+        return True
+
+    async def slow_run(ctx: Any, handler: Any, *, write: bool, **params: Any) -> str:
+        started.append(str(params.get("text")))
+        entered.set()
+        await asyncio.sleep(10)
+        return "done"
+
+    monkeypatch.setattr(host, "_authenticated", authed)
+    mcp = FastMCP("reticula-cancel")
+    host.register(mcp, slow_run)
+
+    async def scenario() -> None:
+        task = asyncio.create_task(
+            mcp.call_tool(
+                "create",
+                {
+                    "calls": [
+                        {"path": "reticula/put", "text": "one"},
+                        {"path": "reticula/put", "text": "two"},
+                    ]
+                },
+            )
+        )
+        await entered.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelled()
+        assert started == ["one"]
+
+    asyncio.run(scenario())

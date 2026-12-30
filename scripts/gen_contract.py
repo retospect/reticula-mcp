@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from mcp_dispatch import mcp_tools
+from mcp_dispatch import Action, Registry, mcp_tools
 
 from reticula_mcp import host
 
@@ -27,6 +27,30 @@ def plain(schema: dict[str, Any]) -> dict[str, Any]:
     return {**schema, "properties": properties}
 
 
+def action_contract(registry: Registry) -> dict[str, Any]:
+    """Retain the public API snapshot independently of dispatch's checks."""
+
+    def describe(action: Action) -> dict[str, Any]:
+        return {
+            "tool": action.tool,
+            "kinds": list(action.kinds),
+            "arguments": {
+                p.name: {
+                    "schema": p.adapter.json_schema(),
+                    **({} if p.required else {"default": p.default}),
+                }
+                for p in action.params
+            },
+        }
+
+    by_path = {
+        action.path: describe(action)
+        for action in sorted(registry.actions(), key=lambda a: a.path)
+    }
+    by_path["search"] = {a.package: describe(a) for a in registry.searchers()}
+    return by_path
+
+
 def main() -> None:
     registry = host.build_registry()
     tools = {
@@ -38,7 +62,7 @@ def main() -> None:
     }
     for name, value in (
         ("tools.json", tools),
-        ("actions.json", registry.contract()),
+        ("actions.json", action_contract(registry)),
     ):
         text = json.dumps(value, indent=1, ensure_ascii=False) + "\n"
         (HERE / name).write_text(text, encoding="utf-8")

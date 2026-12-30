@@ -212,7 +212,7 @@ def test_a_skill_that_does_not_exist_is_not_found(conn: Conn, me: Account) -> No
     assert refused.value.code == "NotFound"
     assert refused.value.render() == (
         "[error:NotFound] no skill is called 'howto-share-a-hub'\n"
-        'hint: get {"path": "skill/list"} lists them'
+        'next: get {"path": "skill/list"} lists them'
     )
 
 

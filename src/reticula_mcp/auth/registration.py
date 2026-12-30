@@ -64,7 +64,7 @@ def validate_redirect_uri(uri: Any, settings: Settings | None = None) -> str:
     if parts.scheme in ("https", "http") and _is_loopback(host):
         return uri
     if parts.scheme == "https":
-        if settings is not None and not config.host_allowed(settings, host):
+        if settings is not None and not config.callback_allowed(settings, uri):
             raise ValueError("redirect URI host is not a known client of this server")
         return uri
     raise ValueError("redirect URI must be https (http only for localhost)")

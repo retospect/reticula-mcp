@@ -71,7 +71,7 @@ def test_serving_with_an_https_url_and_no_proxies_is_refused(cli_env, capsys):
     assert URL in err
     assert "RETICULA_TRUSTED_PROXIES is empty" in err
     assert "172.31.88.1" in err
-    assert "\nhint: " in err
+    assert "\nnext: " in err
     assert "RETICULA_TRUSTED_PROXIES=none" in err
     assert "one rate-limit bucket" in err
     assert "cannot reach the database" not in err  # refused before any connection

@@ -21,6 +21,8 @@ from reticula_mcp import calls, host, server
 from reticula_mcp.content import handlers as content_handlers
 from reticula_mcp.graph import handlers as graph_handlers
 from reticula_mcp.search import handlers as search_handlers
+from scripts.gen_contract import action_contract
+from scripts.gen_skill_index import render
 
 REGISTRY = host.build_registry()
 # every published method: the actions, and each package's part of the search
@@ -70,9 +72,10 @@ def test_the_shipped_packages_are_installed_through_the_entry_point():
 
 
 def test_the_paths_and_their_arguments_are_pinned():
+    """Keep the original action snapshot across dispatcher upgrades."""
     # A deliberate change: uv run python scripts/gen_contract.py
     pinned = json.loads((CONTRACT / "actions.json").read_text())
-    assert json.loads(json.dumps(REGISTRY.contract())) == pinned
+    assert json.loads(json.dumps(action_contract(REGISTRY))) == pinned
 
 
 def test_every_package_says_what_it_is():
@@ -81,11 +84,12 @@ def test_every_package_says_what_it_is():
 
 
 def test_everything_an_assistant_reads_passes_the_check_of_the_library():
+    """Check all published methods, examples, help pages and guides."""
     # `uv run mcp-dispatch check` in CI terms: every action documented in
     # full, every example a call its action accepts, the paths as pinned.
     # The skill files are read as the check reads them.
     assert check.plugins(REGISTRY), "the shipped plugin was not found"
-    assert check.problems(host.dispatch(), contract=CONTRACT / "actions.json") == []
+    assert check.problems(host.dispatch()) == []
     # what `uv run mcp-dispatch check` then prints
     assert check.summary(host.dispatch()).startswith(
         "ok: 1 package, 11 published methods, 6 skills. "
@@ -93,16 +97,14 @@ def test_everything_an_assistant_reads_passes_the_check_of_the_library():
 
 
 def test_the_index_of_the_skills_is_what_their_headers_say():
-    # a running host reads skills/index.json and no skill file until one is
-    # asked for; the check above reads the files. Both give the same skills.
-    from_index = host.build_registry().skills
-    assert host.build_registry().skills_from == "index"
+    """The shipped guide index agrees with the installed skills."""
+    # Dispatch 1 reads the headers. Verify the packaged compatibility
+    # index independently, including every answer and action reference.
     scanned, wrong = skills.scan("reticula", SKILLS[0].parent, tuple(REGISTRY.tools))
     assert wrong == []
-    assert [s.entry() for s in scanned] == [s.entry() for s in from_index.values()]
-    assert (SKILLS[0].parent / "index.json").read_text(
-        encoding="utf-8"
-    ) == skills.index_text(scanned)
+    assert scanned == list(REGISTRY.skills.values())
+    index = (SKILLS[0].parent / "index.json").read_text(encoding="utf-8")
+    assert index == render(REGISTRY)
 
 
 def test_the_host_tells_a_client_what_the_server_tells_it():

@@ -96,7 +96,7 @@ def _mermaid(source: str) -> str:
 MEMORY_SVG = _svg(
     800,
     540,
-    "Three kinds of client connect to your Reticula server, which keeps your notes",
+    "Three kinds of client connect to your Reticule server, which keeps your notes",
     [
         _box(0, 0, 240, 110, "client", [("Claude Code", False)]),
         _box(
@@ -115,7 +115,7 @@ MEMORY_SVG = _svg(
             140,
             "hub",
             [
-                ("Your Reticula server", True),
+                ("Your Reticule server", True),
                 ("MCP tools, sign-in, search", False),
                 ("by words and by meaning", False),
             ],
@@ -233,8 +233,8 @@ CALLS_SVG = _svg(
         _call(
             0,
             "start",
-            "reticula/start",
-            ["What Reticula is for,", "the person's hubs,", "and what is new."],
+            "open the notebook",
+            ["What Reticule is for,", "the person's hubs,", "and what is new."],
         ),
         _call(
             342,
@@ -309,13 +309,13 @@ SHARING_SVG = _svg(
 
 
 def body() -> str:
-    home = f'<p class="small"><a href="{HOME}">reticula.to</a></p>'
+    home = f'<p class="small"><a href="{HOME}">reticule.tech</a></p>'
     return f"""
 <h1>Slides</h1>
-<p>Four slides on what Reticula is and how it works.</p>
+<p>Four slides on what Reticule is and how it works.</p>
 
 <section class="slide dark" id="memory">
-<p class="eyebrow">RETICULA MCP</p>
+<p class="eyebrow">RETICULE</p>
 <h2>One memory that belongs to you</h2>
 <p>Notes live on a server you run or choose, not inside the assistant.</p>
 <p>Any assistant that speaks MCP reads the same notes. Change the model or the
@@ -332,7 +332,7 @@ flowchart TB
   A[Claude Code] --> S
   B[claude.ai and the Claude apps] --> S
   C[Any MCP client] --> S
-  S[Your Reticula server] --> D[(Your notes, PostgreSQL)]
+  S[Your Reticule server] --> D[(Your notes, PostgreSQL)]
 ''')
     }
 </section>

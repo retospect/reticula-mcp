@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Build a source bundle from tracked files and the Reticule deployment overlay."""
+
+import subprocess
+import tarfile
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2]
+files = (
+    subprocess.check_output(
+        [
+            "git",
+            "ls-files",
+            "-z",
+            "--",
+            "src",
+            "pyproject.toml",
+            "README.md",
+            "LICENSE",
+            "uv.lock",
+            "deploy/Dockerfile",
+            "deploy/Dockerfile.dockerignore",
+            "deploy/db-init/10-owner-role.sh",
+            "deploy/compose.yaml",
+            "deploy/compose.source.yaml",
+            "deploy/requirements.txt",
+            "deploy/fetch-model.py",
+            "scripts/smoke",
+            "scripts/oauth-client-check",
+        ],
+        cwd=root,
+    )
+    .decode()
+    .strip("\0")
+    .split("\0")
+)
+paths = set(files) | {
+    "src/reticula_mcp/web/stories.py",
+    "src/reticula_mcp/web/connectors.py",
+    "src/reticula_mcp/web/copy.js",
+    "src/reticula_mcp/web/guide.py",
+    "scripts/benchmark-retrieval",
+    "deploy/reticule/Caddyfile",
+    "deploy/reticule/package",
+    "deploy/compose.reticule.yaml",
+}
+output = root / "instance/reticule-source.tar.gz"
+output.parent.mkdir(mode=0o700, exist_ok=True)
+with tarfile.open(output, "w:gz") as archive:
+    for name in sorted(paths):
+        path = root / name
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(name)
+        info = archive.gettarinfo(str(path), arcname=name)
+        info.uid = info.gid = 0
+        info.uname = info.gname = "root"
+        with path.open("rb") as stream:
+            archive.addfile(info, stream)

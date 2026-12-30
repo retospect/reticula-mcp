@@ -4,9 +4,8 @@ memory; memory sizes; models).
 
 Every number on the page is a value of the file, printed as it is there
 (integers with thousands separators), or a right-answer share of the file as
-a whole percent. The charts have no numeric axis: each
-point carries its own value, and a cell that does not fit is a label, not a
-point. With the stub (status "not measured yet") the page says so and shows
+a whole percent. The per-question bars share a scale within a model. Older data without
+question detail uses the summary chart. With the stub (status "not measured yet") the page says so and shows
 no number.
 """
 
@@ -16,6 +15,7 @@ import json
 from importlib import resources
 from typing import Any
 
+from reticula_mcp.web.examples import GARDEN_QUESTION, PRUNING, WALK
 from reticula_mcp.web.html import e
 
 MEASURED = "measured"
@@ -97,7 +97,6 @@ def _chart(data: dict[str, Any], model: str) -> str:
     legend_y = height - 14
     for n, arm in enumerate(arms):
         colour, dash = _ARM_STYLE[n % len(_ARM_STYLE)]
-        points = []
         for i, size in enumerate(sizes):
             x = left + i * step
             c = _cell(data, arm["id"], size, model)
@@ -113,17 +112,10 @@ def _chart(data: dict[str, Any], model: str) -> str:
             y = (height - bottom) - (t[0] + t[1]) / top_total * (
                 height - bottom - top - 40
             )
-            points.append((x, y))
             parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{colour}"/>')
             parts.append(
                 f'<text x="{x + 8:.1f}" y="{y - 8:.1f}" font-size="15" fill="{colour}">'
                 f"{_num(t[0])} in, {_num(t[1])} out</text>"
-            )
-        if len(points) > 1:
-            d = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
-            parts.append(
-                f'<polyline points="{d}" fill="none" stroke="{colour}"'
-                f' stroke-width="3"{dash}/>'
             )
         lx = left + n * 280
         parts.append(
@@ -169,26 +161,278 @@ def _table(data: dict[str, Any]) -> str:
     )
 
 
+BACKGROUND = f"""
+<h1>How well it works</h1>
+<p class="lead">What happens when the answer you need is buried in a project
+you last worked on months ago?</p>
+<p><a href="#walk">Try a spec across devices</a> ·
+<a href="#benchmark">See the benchmark</a> ·
+<a href="/benchmark.json">Download the data</a></p>
+
+<h2 id="retrieval">How Reticule finds a memory</h2>
+<p>The scent of lilacs might bring back a garden, a person and a summer
+all at once. We remember by association. That web of connections inspired
+the name Reticule, from the Latin <a href="https://www.etymonline.com/word/reticule"><i>reticulum</i>,
+“a little net”</a>.</p>
+<p>In Reticule, each note is a point in a <strong>graph</strong>. Links
+connect it to other notes. One note can belong to several collections,
+called <strong>hubs</strong>, and lead to several related ideas.</p>
+<h3>From a garden notebook · “{GARDEN_QUESTION}”</h3>
+<figure class="note-graph" aria-label="A garden plan linked to a fact and a decision">
+<div><small>Garden plan</small>The hedge by the gate is common lilac.</div>
+<ul>
+<li><small>Flowering</small>Common lilacs form next spring’s flower buds in summer.</li>
+<li><small>Pruning decision</small>{PRUNING}</li>
+</ul>
+</figure>
+<p>Your assistant can find the hedge by keyword or meaning and follow both
+links. Now it can explain why a February trim would have cost you spring
+flowers. Reticule checks access to each note.
+<a href="https://yardandgarden.extension.iastate.edu/how-to/growing-lilacs-home-garden">Read
+Iowa State University’s guide to lilacs</a>.</p>
+<p><strong>Retrieval-augmented generation (RAG)</strong> means the assistant
+looks up relevant material and uses it to write an answer. Reticule handles
+the lookup. Your assistant decides when to search and how to use the results.
+It can miss a note, so ask it to show the source when the answer matters.
+<a href="/tools#search">See the search tools your assistant uses</a>.</p>
+
+<h2>How is that different from files?</h2>
+<p>A project file such as <code>AGENTS.md</code> works well for instructions
+that should travel with the code. Git lets you review changes alongside
+the implementation. An assistant with file access can search a repository,
+and a separate index can give files semantic search too.</p>
+<p>Reticule keeps individual decisions and open questions available across
+apps. Your phone assistant can read a project note without a checkout of
+your repository. You can update the answer once and find it from another
+connected app. Keep build rules in the repo and use the notebook for the
+questions that follow you away from your desk.</p>
+
+{WALK}
+"""
+
+
+def _lookup_example(data: dict[str, Any]) -> str:
+    """The measured inputs for the first query at the smallest size."""
+    if "example" not in data:
+        return ""
+    sample = data["example"]
+    row = data["rows"][0]
+    question, answer = data["questions"][0]
+    notes = "\n".join(sample["notes"])
+
+    def highlight(text: str) -> str:
+        # Keep the text, including whitespace and identifiers, exactly as counted.
+        return e(text).replace(e(answer), f"<mark>{e(answer)}</mark>", 1)
+
+    size = _num(row["size"])
+    tokens = _num(row["reply_tokens"][0])
+    explanation = ""
+    if sample["same_reply_at_all_sizes"]:
+        explanation = f"""<p>All {len(data["rows"])} notebook sizes returned this exact
+reply. Only one note matched. Its ID, the quoted text and the instructions
+for fetching the note are all included in the {tokens} tokens.</p>"""
+    return f"""
+<section id="lookup-example">
+<p class="label">What the assistant receives</p>
+<h3>{e(question)}</h3>
+<p>Scroll through the full notebook or read the search result.
+The matching note is highlighted in both.</p>
+<div class="measures">
+<div><strong>All {size} notes · {_num(row["full_notes"])} tokens</strong>
+<pre tabindex="0" role="region" aria-label="All {size} notes">{highlight(notes)}</pre></div>
+<div><strong>Search reply · {tokens} tokens</strong>
+<pre tabindex="0" role="region" aria-label="Exact search reply">{highlight(sample["reply"])}</pre></div>
+</div>
+<p><strong>Example answer</strong> “{e(answer)}”<sup><a href="#database-choice"
+aria-label="Database footnote">*</a></sup></p>
+{explanation}
+<p class="small" id="database-choice">* SQLite is the choice in the fictional
+field app. We chose PostgreSQL for Reticule.</p>
+</section>
+"""
+
+
+def _retrieval(data: dict[str, Any]) -> str:
+    """Compare only the text available for an answer, without model overhead."""
+    rows = data["rows"]
+    ceiling = max(row["full_notes"] for row in rows)
+    chart = []
+    for row in rows:
+        counts = row["reply_tokens"]
+        pasted = row["full_notes"]
+        median = row["median_reply"]
+        chart.append(
+            f'<tr><th scope="row">{_num(row["size"])}</th>'
+            f'<td><meter min="0" max="{ceiling}" value="{pasted}"></meter> {_num(pasted)}</td>'
+            f'<td><meter min="0" max="{ceiling}" value="{median}"></meter> {_num(median)}</td>'
+            f"<td>{_num(min(counts))}–{_num(max(counts))}</td>"
+            f"<td>{sum(row['matches'])} / {len(counts)}</td></tr>"
+        )
+    footnote = (
+        '<sup><a href="#database-choice" aria-label="Database footnote">*</a></sup>'
+        if "example" in data
+        else ""
+    )
+    questions = "".join(
+        f"<li><strong>{e(q)}</strong> {e(answer)}{footnote if i == 0 else ''}<br>"
+        + " · ".join(
+            f"{_num(row['size'])} notes → {_num(row['reply_tokens'][i])} tokens"
+            for row in rows
+        )
+        + "</li>"
+        for i, (q, answer) in enumerate(data["questions"])
+    )
+    medians = {r["median_reply"] for r in rows}
+    takeaway = (
+        f"The median stayed at {_num(rows[0]['median_reply'])} tokens across these runs."
+        if len(medians) == 1
+        else f"Median reply length ranged from {_num(min(medians))} to {_num(max(medians))} tokens."
+    )
+    return f"""
+<h2>How much text does a lookup return?</h2>
+<p>This separate test uses Reticule’s real search on synthetic project notes.
+We added more unrelated issues to the same notebook, then asked the same
+questions at each size. Each search could return up to {data["limit"]} notes.
+A hit means the expected note appeared in the reply.</p>
+<div class="data-scroll" tabindex="0" role="region" aria-label="Search token counts">
+<table class="results lookup"><thead><tr><th>Notes</th><th>Paste all</th>
+<th>Median reply</th><th>Reply range</th><th>Hits</th></tr></thead>
+<tbody>{"".join(chart)}</tbody></table></div>
+{_lookup_example(data)}
+<p>{takeaway} The range shows the shortest and longest reply at each size.
+The extra notes follow a simple template and cover different topics.
+A notebook with many similar decisions could be harder to search.</p>
+<p class="small">These counts cover the full note text or the search reply,
+including its identifiers and hints. They exclude the assistant’s instructions,
+tool definitions, conversation and generated answer. The search model was
+{e(data["model"])}. We counted tokens with {e(data["encoding"])}. These counts
+are separate from Claude’s usage above.</p>
+<details><summary>Inspect the lookup questions, target notes and counts</summary>
+<ol>{questions}</ol>
+<p>To repeat this test, download the <a href="/reticule-source.tar.gz">source</a>
+and follow the steps in <code>scripts/benchmark-retrieval</code>.
+New note IDs can change the counts slightly.</p></details>
+"""
+
+
+def _by_question(data: dict[str, Any], model: str) -> str:
+    """Bars show measured input medians for each question at each tested size."""
+    groups = [c for c in data["cells"] if c["model"] == model and c.get("per_question")]
+    if not groups:
+        return _chart(data, model)
+    ceiling = max(
+        row["median"]["input_tokens"] for c in groups for row in c["per_question"]
+    )
+    columns = []
+    for size in data["sizes"]:
+        cells = [c for c in groups if c["size"] == size]
+        if not cells:
+            continue
+        rows = []
+        for question in data["questions"]:
+            bars = []
+            for c in cells:
+                point = next(p for p in c["per_question"] if p["id"] == question["id"])
+                value = point["median"]["input_tokens"]
+                bars.append(
+                    f'<td><meter min="0" max="{ceiling}" value="{value}"></meter>'
+                    f" {_num(value)}</td>"
+                )
+            rows.append(
+                f'<tr><th scope="row">{e(question["id"].upper())}</th>{"".join(bars)}</tr>'
+            )
+        labels = {"reticula": "Reticule", "pasted": "Pasted", "none": "None"}
+        names = "".join(f"<th>{labels[c['arm']]}</th>" for c in cells)
+        summary = "".join(
+            f"<td><b>{_num(c['median']['input_tokens'])}</b><br>{_num(c['median']['output_tokens'])}</td>"
+            for c in cells
+        )
+        columns.append(
+            f'<table class="results tokens"><caption>{_num(size)} notes</caption>'
+            f"<thead><tr><th>Item</th>{names}</tr></thead><tbody>{''.join(rows)}</tbody>"
+            f"<tfoot><tr><th>In<br>Out</th>{summary}</tr></tfoot></table>"
+        )
+    return '<div class="measures">' + "".join(columns) + "</div>"
+
+
+def _takeaway(data: dict[str, Any]) -> str:
+    """Summarise only the observed contrast, when both tested sizes support it."""
+    pairs = []
+    for size in data["sizes"]:
+        for model in data["models"]:
+            tool = _cell(data, "reticula", size, model)
+            full = _cell(data, "pasted", size, model)
+            if tool and full and tool.get("per_question") and full.get("per_question"):
+                pairs.append((size, tool, full))
+    if not pairs or not all(
+        a["right_share"] == b["right_share"] == 1 for _, a, b in pairs
+    ):
+        return ""
+    low, high = pairs[0][0], pairs[-1][0]
+    if low == high or not all(
+        (a["median"]["input_tokens"] > b["median"]["input_tokens"]) == (size == low)
+        for size, a, b in pairs
+        if size in (low, high)
+    ):
+        return ""
+    runs = sum(c["runs"] for c in data["cells"])
+    repeats = pairs[0][1]["per_question"][0]["runs"]
+    comparisons = "".join(
+        f"<li>{e(tool['model'])} used {_num(tool['median']['input_tokens'])} input tokens "
+        f"with Reticule and {_num(full['median']['input_tokens'])} with all notes pasted.</li>"
+        for size, tool, full in pairs
+        if size == high
+    )
+    return f"""<div class="takeaway" id="token-efficiency">
+<p class="label">{_num(runs)} runs · What we learned</p>
+<h3>Median input tokens per question at {_num(high)} notes</h3>
+<ul>{comparisons}</ul>
+<p>Both models got every question right with either source of memory.
+At {_num(low)} notes, pasting used fewer input tokens. At {_num(high)} notes,
+retrieval used fewer. A connector adds instructions and tool descriptions even
+for a small notebook. Pasting costs more as the notebook grows.</p>
+<p class="small">Each question ran {_num(repeats)} times per model, setup and
+notebook size. Only those sizes were measured in the Claude test.
+The questions include exact facts, paraphrases, shared notes and a
+question the notes cannot answer. These results describe that set of
+questions, not the accuracy to expect on every project.</p></div>"""
+
+
+def _questions(data: dict[str, Any]) -> str:
+    questions = "".join(
+        f"<li><b>{e(q['id'].upper())}</b> {e(q['text'])}</li>"
+        for q in data.get("questions", [])
+    )
+    return f"""<details class="questions" open><summary>Questions in the benchmark</summary>
+<ul>{questions}</ul></details>"""
+
+
 def body(data: dict[str, Any] | None = None) -> str:
     data = load() if data is None else data
     intro = (
-        "<h1>How well it works</h1>\n"
-        "<p>A benchmark of the same questions asked with different memory: the"
-        " Reticula connector, all notes pasted into the prompt, and no"
-        " memory.</p>\n"
+        BACKGROUND
+        + """
+<section id="benchmark">
+<p class="label">Benchmark · Synthetic notes</p>
+<h2>How much does the assistant need to read?</h2>
+<p>We asked the same questions in fresh conversations. In one setup Claude
+could search Reticule for relevant notes. In another we pasted
+every note into its prompt. The baseline gave Claude no notes or tools.</p>
+<p>This compares retrieval with pasting the whole notebook. We didn’t
+benchmark searching files, a coding agent’s own memory, or the walking
+example above.</p>
+</section>
+"""
     )
     if data.get("status") != MEASURED or not data.get("cells"):
         return intro + "<p>Not measured yet.</p>"
     charts = "".join(
-        f"<h2>Tokens per question, {e(m)}</h2>{_chart(data, m)}"
-        for m in data.get("models", [])
+        f"<h3>{e(m)}</h3>{_by_question(data, m)}" for m in data.get("models", [])
     )
     about = [
         f"Measured on commit <code>{e(data.get('commit', ''))}</code> on"
         f" {e(data.get('date', ''))}. The number of runs behind each share is in"
         " brackets in the table.",
-        "Each point is the median over runs of the tokens the model read (in)"
-        " and wrote (out) for one question.",
     ]
     if data.get("notes") == "synthetic":
         about.append("The notes are synthetic.")
@@ -199,11 +443,21 @@ def body(data: dict[str, Any] | None = None) -> str:
         about.append(e(data["setting"]))
     return (
         intro
-        + charts
+        + _takeaway(data)
+        + _questions(data)
         + "<h2>Right answers</h2>"
-        + "<p>The share of answers judged right, per model, memory and size.</p>"
+        + "<p>The share of answers judged right, per model, memory and size. "
+        '<a href="https://github.com/retospect/reticula-mcp/blob/main/docs/trials.md#benchmark-memory-by-reticula-pasted-or-none">Read the original method</a>.</p>'
         + _table(data)
         + '<p class="small">'
         + " ".join(about)
         + "</p>"
+        + """<h2>Input tokens per question</h2>
+<p>A token is a piece of text a model processes. Each bar shows the median
+input tokens for that question, summed across the model calls in a fresh
+conversation. This includes instructions, tool descriptions, cached input
+and tool replies. The bottom row gives median input and output tokens across all
+runs for that setup. The bars in each model’s chart share a scale.</p>"""
+        + charts
+        + (_retrieval(data["retrieval"]) if "retrieval" in data else "")
     )
