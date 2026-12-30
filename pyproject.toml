@@ -91,14 +91,14 @@ packages = ["src/reticula_mcp"]
 # What a packager needs to build and test the release: the source, the tests and
 # the files the tests read. The working notes of the repository stay out.
 include = [
-    "src",
-    "tests",
-    "scripts",
+    "/src",
+    "/tests",
+    "/scripts",
     "docs/operating.md",
     "docs/format.md",
-    "README.md",
-    "LICENSE",
-    "CHANGELOG.md",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
 ]
 
 [tool.ruff]
